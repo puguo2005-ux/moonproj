@@ -22,6 +22,26 @@ pub fn wrap_lon(Double) -> Double
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) struct AeaProj {
+  a : Double
+  e : Double
+  e2 : Double
+  one_minus_e2 : Double
+  n : Double
+  c : Double
+  rho_0 : Double
+  q_p : Double
+  lon_0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+  over : Bool
+}
+pub fn AeaProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn AeaProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
+pub fn AeaProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+
+#derive(Eq, @debug.Debug)
 pub(all) struct EquirectangularProj {
   a : Double
   rc : Double
@@ -35,6 +55,23 @@ pub(all) struct EquirectangularProj {
 pub fn EquirectangularProj::forward(Self, Double, Double) -> @types.Coord2D
 pub fn EquirectangularProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
 pub fn EquirectangularProj::inverse(Self, Double, Double) -> @types.Coord2D
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LccProj {
+  e : Double
+  n : Double
+  f_ak : Double
+  rho_0 : Double
+  lon_0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+  over : Bool
+  is_sphere : Bool
+}
+pub fn LccProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn LccProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
+pub fn LccProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LongLatProj {
@@ -65,6 +102,8 @@ pub(all) enum Projection {
   Mercator(MercatorProj)
   Equirectangular(EquirectangularProj)
   TransverseMercator(TmercProj)
+  LambertConformalConic(LccProj)
+  AlbersEqualArea(AeaProj)
 }
 pub fn Projection::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 pub fn Projection::forward_deg(Self, Double, Double) -> @types.Coord2D raise @types.ProjError

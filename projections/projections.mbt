@@ -6,6 +6,8 @@ pub(all) enum Projection {
   Mercator(MercatorProj)
   Equirectangular(EquirectangularProj)
   TransverseMercator(TmercProj)
+  LambertConformalConic(LccProj)
+  AlbersEqualArea(AeaProj)
 }
 
 ///|
@@ -22,6 +24,8 @@ pub fn Projection::from_params(
       Projection::Equirectangular(EquirectangularProj::from_params(params))
     "tmerc" | "utm" =>
       Projection::TransverseMercator(TmercProj::from_params(params))
+    "lcc" => Projection::LambertConformalConic(LccProj::from_params(params))
+    "aea" => Projection::AlbersEqualArea(AeaProj::from_params(params))
     other => raise @types.ProjError::UnsupportedProjection(other)
   }
 }
@@ -47,6 +51,8 @@ pub fn Projection::forward(
     Projection::Mercator(p) => p.forward(lon_rad, lat_rad)
     Projection::Equirectangular(p) => p.forward(lon_rad, lat_rad)
     Projection::TransverseMercator(p) => p.forward(lon_rad, lat_rad)
+    Projection::LambertConformalConic(p) => p.forward(lon_rad, lat_rad)
+    Projection::AlbersEqualArea(p) => p.forward(lon_rad, lat_rad)
   }
 }
 
@@ -62,6 +68,8 @@ pub fn Projection::inverse(
     Projection::Mercator(p) => p.inverse(x, y)
     Projection::Equirectangular(p) => p.inverse(x, y)
     Projection::TransverseMercator(p) => p.inverse(x, y)
+    Projection::LambertConformalConic(p) => p.inverse(x, y)
+    Projection::AlbersEqualArea(p) => p.inverse(x, y)
   }
 }
 
