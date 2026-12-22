@@ -1,0 +1,28 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "puguo2005-ux/moonproj/registry"
+
+import {
+  "puguo2005-ux/moonproj/parser",
+  "puguo2005-ux/moonproj/types",
+}
+
+// Values
+pub fn cgcs2000_3deg_epsg(Double, Bool) -> Int32 raise @types.ProjError
+
+pub fn lookup_epsg(Int32) -> @parser.ProjParams raise @types.ProjError
+
+pub fn lookup_epsg_proj_string(Int32) -> String raise @types.ProjError
+
+pub fn lookup_epsg_str(String) -> @parser.ProjParams raise @types.ProjError
+
+pub fn parse_epsg_code(String) -> Int32 raise @types.ProjError
+
+pub fn utm_epsg_for_lonlat(Double, Double) -> Int32 raise @types.ProjError
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
