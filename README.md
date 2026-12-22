@@ -17,10 +17,10 @@
 moonproj/
 ├── types/          # 坐标、椭球体、基准面、错误类型与角度换算
 ├── datum/          # 大地坐标 <-> ECEF、3/7 参数 Helmert 基准面转换
-├── projections/    # [开发中] 核心投影正反算 (longlat, merc, webmerc, tmerc, lcc, aea, eqc)
-├── parser/         # [开发中] PROJ 字符串解析器 (+proj=... +datum=...)
-├── registry/       # [开发中] 规则化 EPSG 坐标系注册表 (WGS84 / UTM / CGCS2000)
-├── china/          # [开发中] WGS84 <-> GCJ-02 <-> BD-09 转换子包
+├── parser/         # PROJ 字符串解析器 (+proj=... +datum=... +towgs84=...)
+├── registry/       # 规则化 EPSG 坐标系注册表 (WGS84 / WebMercator / UTM / CGCS2000)
+├── projections/    # 6 类核心投影正反算 (longlat, merc, webmerc, eqc, tmerc/utm, lcc, aea)
+├── china/          # WGS84 <-> GCJ-02 <-> BD-09 高精度迭代反算子包
 ├── geojson/        # [开发中] GeoJSON 几何体批量重投影工具
 ├── cmd/demo/       # 可运行命令行示例
 └── web/            # [开发中] 浏览器端 Wasm/JS 交互式 Playground
@@ -39,30 +39,30 @@ moon test --target all
 moon run cmd/demo
 ```
 
-### 代码示例（当前已实现的基础能力）
+### 代码示例
 
 ```moonbit
-let wgs84 = @types.Ellipsoid::wgs84()
-let ecef = @datum.geodetic_to_ecef_deg(116.3974, 39.9093, 50.0, wgs84)
-let back = @datum.ecef_to_geodetic_deg(ecef, wgs84)
-```
+// 1. EPSG 坐标系互转（WGS84 -> WebMercator / UTM 50N / CGCS2000）
+let tf = @moonproj.Transformer::from_epsg(4326, 32650)
+let utm = tf.forward(116.3974, 39.9093)
+let wgs = tf.inverse(utm.x, utm.y)
 
-### 目标顶层 API（MVP 完成后）
+// 2. 任意投影间转换（支持混用 EPSG 与 PROJ 字符串）
+let china_aea = "+proj=aea +lat_1=25 +lat_2=47 +lat_0=0 +lon_0=105 +ellps=GRS80 +units=m"
+let p = @moonproj.transform("EPSG:4326", china_aea, 116.3974, 39.9093)
 
-```moonbit
-let src = @moonproj.CRS::from_epsg(4326)
-let dst = @moonproj.CRS::from_proj("+proj=utm +zone=50 +datum=WGS84")
-let tf = @moonproj.Transformer::new(src, dst)
-let (x, y) = tf.forward(116.3974, 39.9093)
-let (lon, lat) = tf.inverse(x, y)
+// 3. 中国偏移坐标系互转（高精度迭代反算）
+let gcj = @china.wgs84_to_gcj02(116.3974, 39.9093)
+let back = @china.gcj02_to_wgs84(gcj.x, gcj.y)
 ```
 
 ## 10 天 MVP 路线图（2026.12 - 2027.01）
 
 - [x] 项目骨架、`types`（椭球与基准类型）、`datum`（ECEF + 7 参数 Helmert）、多端 CI
-- [ ] `parser`（PROJ string 解析）与 `registry`（高频 EPSG / UTM / CGCS2000 自动映射）
-- [ ] 核心投影：`longlat`、`merc`、`webmerc`、`eqc`、`tmerc`（Krüger 级数）、`lcc`、`aea`
-- [ ] `china` 子包（WGS84 ↔ GCJ-02 ↔ BD-09）与 `geojson` 批量重投影
+- [x] `parser`（PROJ string 解析）与 `registry`（190+ 高频 EPSG / UTM / CGCS2000 自动映射）
+- [x] 6 类核心投影：`longlat`、`merc`/`webmerc`、`eqc`、Karney 六阶 `tmerc`/`utm`、`lcc`、`aea`
+- [x] `china` 子包（WGS84 ↔ GCJ-02 ↔ BD-09 高精度迭代反算）与顶层 `CRS` / `Transformer` 批量转换管线
+- [ ] `geojson` 批量重投影模块
 - [ ] `pyproj` 200+ 条黄金测试向量对齐报告 + 与 `proj4js` 性能对比
 - [ ] GitHub Pages 单页交互式 Playground + 发布至 `mooncakes.io`
 

@@ -38,6 +38,20 @@ pub(all) suberror ProjError {
 }
 
 ///|
+pub impl Show for ProjError with fn output(self, logger) {
+  match self {
+    InvalidParameter(msg) => logger.write_string("InvalidParameter: \{msg}")
+    UnsupportedProjection(name) =>
+      logger.write_string("UnsupportedProjection: \{name}")
+    UnsupportedEpsg(code) =>
+      logger.write_string("UnsupportedEpsg: EPSG:\{code}")
+    ParseError(msg) => logger.write_string("ParseError: \{msg}")
+    OutOfDomain(msg) => logger.write_string("OutOfDomain: \{msg}")
+    ConvergenceError(msg) => logger.write_string("ConvergenceError: \{msg}")
+  }
+}
+
+///|
 #derive(Debug, Eq)
 pub(all) struct Coord2D {
   x : Double

@@ -32,6 +32,7 @@ pub(all) suberror ProjError {
   OutOfDomain(String)
   ConvergenceError(String)
 }
+pub impl Show for ProjError
 
 // Types and methods
 #derive(Eq, @debug.Debug)

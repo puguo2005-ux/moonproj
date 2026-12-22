@@ -2,6 +2,9 @@
 package "puguo2005-ux/moonproj"
 
 import {
+  "moonbitlang/core/debug",
+  "puguo2005-ux/moonproj/parser",
+  "puguo2005-ux/moonproj/projections",
   "puguo2005-ux/moonproj/types",
 }
 
@@ -10,11 +13,38 @@ pub fn ecef_to_geodetic_wgs84(@types.Coord3D) -> @types.Coord3D
 
 pub fn geodetic_to_ecef_wgs84(Double, Double, Double) -> @types.Coord3D
 
+pub fn transform(String, String, Double, Double) -> @types.Coord2D raise @types.ProjError
+
 pub fn transform_datum_deg(Double, Double, Double, @types.Datum, @types.Datum) -> @types.Coord3D
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub struct CRS {
+  params : @parser.ProjParams
+  projection : @projections.Projection
+}
+pub fn CRS::datum(Self) -> @types.Datum
+pub fn CRS::from_epsg(Int32) -> Self raise @types.ProjError
+pub fn CRS::from_proj(String) -> Self raise @types.ProjError
+pub fn CRS::from_str(String) -> Self raise @types.ProjError
+pub fn CRS::is_geographic(Self) -> Bool
+pub fn CRS::proj_name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct Transformer {
+  src : CRS
+  dst : CRS
+  need_datum_shift : Bool
+}
+pub fn Transformer::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn Transformer::forward_batch(Self, Array[@types.Coord2D]) -> Array[@types.Coord2D] raise @types.ProjError
+pub fn Transformer::from_epsg(Int32, Int32) -> Self raise @types.ProjError
+pub fn Transformer::from_str(String, String) -> Self raise @types.ProjError
+pub fn Transformer::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn Transformer::inverse_batch(Self, Array[@types.Coord2D]) -> Array[@types.Coord2D] raise @types.ProjError
+pub fn Transformer::new(CRS, CRS) -> Self
 
 // Type aliases
 
