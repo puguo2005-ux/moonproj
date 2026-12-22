@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "puguo2005-ux/moonproj/geojson"
+
+import {
+  "moonbitlang/core/json",
+  "puguo2005-ux/moonproj",
+  "puguo2005-ux/moonproj/types",
+}
+
+// Values
+pub fn compute_bbox(@json.Json) -> Array[Double]?
+
+pub fn reproject_geojson(String, @moonproj.Transformer, max_segment_len? : Double, indent? : Int32) -> String raise @types.ProjError
+
+pub fn reproject_geojson_str(String, String, String, max_segment_len? : Double, indent? : Int32) -> String raise @types.ProjError
+
+pub fn reproject_json(@json.Json, @moonproj.Transformer, max_segment_len? : Double) -> @json.Json raise @types.ProjError
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
