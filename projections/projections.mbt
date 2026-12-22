@@ -1,0 +1,92 @@
+///|
+/// Unified projection enum dispatching forward and inverse transformations.
+#derive(Debug, Eq)
+pub(all) enum Projection {
+  LongLat(LongLatProj)
+  Mercator(MercatorProj)
+  Equirectangular(EquirectangularProj)
+}
+
+///|
+/// Instantiate a `Projection` from parsed `ProjParams`.
+pub fn Projection::from_params(
+  params : @parser.ProjParams,
+) -> Projection raise @types.ProjError {
+  match params.proj {
+    "longlat" | "latlong" =>
+      Projection::LongLat(LongLatProj::from_params(params))
+    "merc" | "webmerc" =>
+      Projection::Mercator(MercatorProj::from_params(params))
+    "eqc" =>
+      Projection::Equirectangular(EquirectangularProj::from_params(params))
+    other => raise @types.ProjError::UnsupportedProjection(other)
+  }
+}
+
+///|
+/// Whether this projection represents geographic (longitude/latitude) coordinates.
+pub fn Projection::is_geographic(self : Projection) -> Bool {
+  match self {
+    Projection::LongLat(_) => true
+    _ => false
+  }
+}
+
+///|
+/// Forward project `(lon_rad, lat_rad)` into projection coordinates (meters/units, or radians for `LongLat`).
+pub fn Projection::forward(
+  self : Projection,
+  lon_rad : Double,
+  lat_rad : Double,
+) -> @types.Coord2D raise @types.ProjError {
+  match self {
+    Projection::LongLat(p) => p.forward(lon_rad, lat_rad)
+    Projection::Mercator(p) => p.forward(lon_rad, lat_rad)
+    Projection::Equirectangular(p) => p.forward(lon_rad, lat_rad)
+  }
+}
+
+///|
+/// Inverse project `(x, y)` back into geographic `(lon_rad, lat_rad)`.
+pub fn Projection::inverse(
+  self : Projection,
+  x : Double,
+  y : Double,
+) -> @types.Coord2D raise @types.ProjError {
+  match self {
+    Projection::LongLat(p) => p.inverse(x, y)
+    Projection::Mercator(p) => p.inverse(x, y)
+    Projection::Equirectangular(p) => p.inverse(x, y)
+  }
+}
+
+///|
+/// Convenience forward projection taking geographic degrees `(lon_deg, lat_deg)`.
+pub fn Projection::forward_deg(
+  self : Projection,
+  lon_deg : Double,
+  lat_deg : Double,
+) -> @types.Coord2D raise @types.ProjError {
+  let out = self.forward(@types.deg_to_rad(lon_deg), @types.deg_to_rad(lat_deg))
+  if self.is_geographic() {
+    @types.Coord2D::new(@types.rad_to_deg(out.x), @types.rad_to_deg(out.y))
+  } else {
+    out
+  }
+}
+
+///|
+/// Convenience inverse projection returning geographic degrees `(lon_deg, lat_deg)`.
+pub fn Projection::inverse_deg(
+  self : Projection,
+  x : Double,
+  y : Double,
+) -> @types.Coord2D raise @types.ProjError {
+  let (in_x, in_y) = if self.is_geographic() {
+    (@types.deg_to_rad(x), @types.deg_to_rad(y))
+  } else {
+    (x, y)
+  }
+  let rad = self.inverse(in_x, in_y)
+  @types.Coord2D::new(@types.rad_to_deg(rad.x), @types.rad_to_deg(rad.y))
+}

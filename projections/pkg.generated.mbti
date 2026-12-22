@@ -1,0 +1,77 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "puguo2005-ux/moonproj/projections"
+
+import {
+  "moonbitlang/core/debug",
+  "puguo2005-ux/moonproj/parser",
+  "puguo2005-ux/moonproj/types",
+}
+
+// Values
+pub fn msfn(Double, Double, Double) -> Double
+
+pub fn phi2(Double, Double) -> Double raise @types.ProjError
+
+pub fn qsfn(Double, Double, Double) -> Double
+
+pub fn tsfn(Double, Double, Double) -> Double
+
+pub fn wrap_lon(Double) -> Double
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct EquirectangularProj {
+  a : Double
+  rc : Double
+  lon_0 : Double
+  lat_0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+  over : Bool
+}
+pub fn EquirectangularProj::forward(Self, Double, Double) -> @types.Coord2D
+pub fn EquirectangularProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
+pub fn EquirectangularProj::inverse(Self, Double, Double) -> @types.Coord2D
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LongLatProj {
+  over : Bool
+}
+pub fn LongLatProj::forward(Self, Double, Double) -> @types.Coord2D
+pub fn LongLatProj::from_params(@parser.ProjParams) -> Self
+pub fn LongLatProj::inverse(Self, Double, Double) -> @types.Coord2D
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MercatorProj {
+  a : Double
+  e : Double
+  k : Double
+  lon_0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+  over : Bool
+}
+pub fn MercatorProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn MercatorProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
+pub fn MercatorProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Projection {
+  LongLat(LongLatProj)
+  Mercator(MercatorProj)
+  Equirectangular(EquirectangularProj)
+}
+pub fn Projection::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn Projection::forward_deg(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn Projection::from_params(@parser.ProjParams) -> Self raise @types.ProjError
+pub fn Projection::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn Projection::inverse_deg(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn Projection::is_geographic(Self) -> Bool
+
+// Type aliases
+
+// Traits
