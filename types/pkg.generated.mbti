@@ -1,0 +1,91 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "puguo2005-ux/moonproj/types"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const ARCSEC_TO_RAD : Double = 0.0000048481368110953599359
+
+pub const DEG_TO_RAD : Double = 0.0174532925199432957692
+
+pub const HALF_PI : Double = 1.57079632679489661923
+
+pub const PI : Double = 3.14159265358979323846
+
+pub const RAD_TO_DEG : Double = 57.2957795130823208768
+
+pub const TWO_PI : Double = 6.28318530717958647692
+
+pub fn deg_to_rad(Double) -> Double
+
+pub fn rad_to_deg(Double) -> Double
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProjError {
+  InvalidParameter(String)
+  UnsupportedProjection(String)
+  UnsupportedEpsg(Int32)
+  ParseError(String)
+  OutOfDomain(String)
+  ConvergenceError(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Coord2D {
+  x : Double
+  y : Double
+}
+pub fn Coord2D::new(Double, Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Coord3D {
+  x : Double
+  y : Double
+  z : Double
+}
+pub fn Coord3D::new(Double, Double, Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Datum {
+  name : String
+  ellipsoid : Ellipsoid
+  shift : DatumShift
+}
+pub fn Datum::beijing54(DatumShift) -> Self
+pub fn Datum::cgcs2000() -> Self
+pub fn Datum::wgs84() -> Self
+pub fn Datum::xian80(DatumShift) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DatumShift {
+  Identity
+  ThreeParam(Double, Double, Double)
+  SevenParam(Double, Double, Double, Double, Double, Double, Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Ellipsoid {
+  name : String
+  a : Double
+  b : Double
+  f : Double
+  rf : Double
+  e2 : Double
+  ep2 : Double
+}
+pub fn Ellipsoid::cgcs2000() -> Self
+pub fn Ellipsoid::from_a_b(String, Double, Double) -> Self raise ProjError
+pub fn Ellipsoid::from_a_rf(String, Double, Double) -> Self raise ProjError
+pub fn Ellipsoid::grs80() -> Self
+pub fn Ellipsoid::iag75() -> Self
+pub fn Ellipsoid::krassovsky() -> Self
+pub fn Ellipsoid::sphere(Double) -> Self
+pub fn Ellipsoid::wgs84() -> Self
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,29 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "puguo2005-ux/moonproj/datum"
+
+import {
+  "puguo2005-ux/moonproj/types",
+}
+
+// Values
+pub fn apply_helmert_from_wgs84(@types.Coord3D, @types.DatumShift) -> @types.Coord3D
+
+pub fn apply_helmert_to_wgs84(@types.Coord3D, @types.DatumShift) -> @types.Coord3D
+
+pub fn ecef_to_geodetic(@types.Coord3D, @types.Ellipsoid) -> @types.Coord3D
+
+pub fn ecef_to_geodetic_deg(@types.Coord3D, @types.Ellipsoid) -> @types.Coord3D
+
+pub fn geodetic_to_ecef(Double, Double, Double, @types.Ellipsoid) -> @types.Coord3D
+
+pub fn geodetic_to_ecef_deg(Double, Double, Double, @types.Ellipsoid) -> @types.Coord3D
+
+pub fn transform_datum_deg(Double, Double, Double, @types.Datum, @types.Datum) -> @types.Coord3D
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
