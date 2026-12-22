@@ -1,0 +1,32 @@
+name: MoonBit CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check-and-test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [native, js, wasm-gc]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MoonBit Toolchain
+        uses: hustcer/setup-moonbit@v1
+        with:
+          version: latest
+
+      - name: Check MoonBit Version
+        run: moon version --all
+
+      - name: Type Check (${{ matrix.target }})
+        run: moon check --target ${{ matrix.target }}
+
+      - name: Run Tests (${{ matrix.target }})
+        run: moon test --target ${{ matrix.target }}
