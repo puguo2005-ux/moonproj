@@ -64,6 +64,7 @@ pub(all) enum Projection {
   LongLat(LongLatProj)
   Mercator(MercatorProj)
   Equirectangular(EquirectangularProj)
+  TransverseMercator(TmercProj)
 }
 pub fn Projection::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 pub fn Projection::forward_deg(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
@@ -71,6 +72,34 @@ pub fn Projection::from_params(@parser.ProjParams) -> Self raise @types.ProjErro
 pub fn Projection::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 pub fn Projection::inverse_deg(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 pub fn Projection::is_geographic(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TmercProj {
+  e : Double
+  e2 : Double
+  qn : Double
+  zb : Double
+  lon_0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+  over : Bool
+  a1 : Double
+  a2 : Double
+  a3 : Double
+  a4 : Double
+  a5 : Double
+  a6 : Double
+  b1 : Double
+  b2 : Double
+  b3 : Double
+  b4 : Double
+  b5 : Double
+  b6 : Double
+}
+pub fn TmercProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn TmercProj::from_params(@parser.ProjParams) -> Self
+pub fn TmercProj::inverse(Self, Double, Double) -> @types.Coord2D
 
 // Type aliases
 

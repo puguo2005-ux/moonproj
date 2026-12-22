@@ -5,6 +5,7 @@ pub(all) enum Projection {
   LongLat(LongLatProj)
   Mercator(MercatorProj)
   Equirectangular(EquirectangularProj)
+  TransverseMercator(TmercProj)
 }
 
 ///|
@@ -19,6 +20,8 @@ pub fn Projection::from_params(
       Projection::Mercator(MercatorProj::from_params(params))
     "eqc" =>
       Projection::Equirectangular(EquirectangularProj::from_params(params))
+    "tmerc" | "utm" =>
+      Projection::TransverseMercator(TmercProj::from_params(params))
     other => raise @types.ProjError::UnsupportedProjection(other)
   }
 }
@@ -43,6 +46,7 @@ pub fn Projection::forward(
     Projection::LongLat(p) => p.forward(lon_rad, lat_rad)
     Projection::Mercator(p) => p.forward(lon_rad, lat_rad)
     Projection::Equirectangular(p) => p.forward(lon_rad, lat_rad)
+    Projection::TransverseMercator(p) => p.forward(lon_rad, lat_rad)
   }
 }
 
@@ -57,6 +61,7 @@ pub fn Projection::inverse(
     Projection::LongLat(p) => p.inverse(x, y)
     Projection::Mercator(p) => p.inverse(x, y)
     Projection::Equirectangular(p) => p.inverse(x, y)
+    Projection::TransverseMercator(p) => p.inverse(x, y)
   }
 }
 
