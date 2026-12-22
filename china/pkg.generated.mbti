@@ -1,0 +1,29 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "puguo2005-ux/moonproj/china"
+
+import {
+  "puguo2005-ux/moonproj/types",
+}
+
+// Values
+pub fn bd09_to_gcj02(Double, Double) -> @types.Coord2D
+
+pub fn bd09_to_wgs84(Double, Double) -> @types.Coord2D
+
+pub fn gcj02_to_bd09(Double, Double) -> @types.Coord2D
+
+pub fn gcj02_to_wgs84(Double, Double) -> @types.Coord2D
+
+pub fn out_of_china(Double, Double) -> Bool
+
+pub fn wgs84_to_bd09(Double, Double) -> @types.Coord2D
+
+pub fn wgs84_to_gcj02(Double, Double) -> @types.Coord2D
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
