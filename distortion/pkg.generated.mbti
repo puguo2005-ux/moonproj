@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "puguo2005-ux/moonproj/distortion"
+
+import {
+  "moonbitlang/core/debug",
+  "puguo2005-ux/moonproj/parser",
+  "puguo2005-ux/moonproj/types",
+}
+
+// Values
+pub fn compute_factors(@parser.ProjParams, Double, Double) -> DistortionFactors raise @types.ProjError
+
+pub fn sample_tissot_ellipse(@parser.ProjParams, Double, Double, Double, Int32) -> Array[@types.Coord2D] raise @types.ProjError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct DistortionFactors {
+  meridional_scale : Double
+  parallel_scale : Double
+  areal_scale : Double
+  tissot_a : Double
+  tissot_b : Double
+  max_angular_distortion_deg : Double
+  meridian_convergence_deg : Double
+  ellipse_angle_rad : Double
+}
+
+// Type aliases
+
+// Traits
