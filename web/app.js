@@ -152,10 +152,11 @@ let benchHasRun = false;
 
 function switchTab(target) {
   activeTab = target;
+  document.body.classList.toggle("viewport-locked", target === "globe" || target === "studio");
   document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${target}`));
-  if (target === "globe") requestHeroRender();
-  if (target === "studio") scheduleStudioRender();
+  if (target === "globe") requestAnimationFrame(() => requestHeroRender());
+  if (target === "studio") requestAnimationFrame(() => scheduleStudioRender());
   if (target === "routes") {
     renderRoute();
     runGeoJson();
@@ -182,11 +183,18 @@ document.querySelectorAll(".subtab-btn").forEach((btn) => {
 // ==================== ZERO-JSON CANVAS HELPERS ====================
 function setupCanvas(canvas, cssHeight) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = canvas.parentElement.clientWidth || 800;
-  const h = cssHeight;
+  const parent = canvas.parentElement;
+  const w = Math.max(parent ? parent.clientWidth : 800, 200);
+  const h = cssHeight != null
+    ? cssHeight
+    : Math.max(parent ? parent.clientHeight : 560, 320);
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
-  canvas.style.height = `${h}px`;
+  if (cssHeight != null) {
+    canvas.style.height = `${h}px`;
+  } else {
+    canvas.style.height = "100%";
+  }
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   return { ctx, w, h, dpr };
@@ -423,8 +431,7 @@ function updateHeroCountryCard() {
 function renderHeroGlobe(nowMs = performance.now()) {
   const t0 = performance.now();
   const canvas = $("heroCanvas");
-  const cssH = Math.max(560, window.innerHeight - 92);
-  const { ctx, w, h } = setupCanvas(canvas, cssH);
+  const { ctx, w, h } = setupCanvas(canvas, null);
   const pal = MAP_THEMES[heroState.theme];
   const spec = `+proj=ortho +lon_0=${heroState.lon0.toFixed(4)} +lat_0=${heroState.lat0.toFixed(4)} +datum=WGS84 +units=m`;
 
@@ -456,8 +463,8 @@ function renderHeroGlobe(nowMs = performance.now()) {
 
   const R = 6378137.0;
   const cx = w * 0.5;
-  const cy = h * 0.485;
-  const baseRadiusPx = Math.min(w * 0.36, h * 0.41);
+  const cy = h * 0.48;
+  const baseRadiusPx = Math.min(w * 0.42, h * 0.435);
   const Rpx = baseRadiusPx * heroState.zoom;
   const scale = Rpx / R;
   const toScreen = (x, y) => [cx + x * scale, cy - y * scale];
@@ -993,7 +1000,7 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
   // 100% lon_0-invariant analytical viewport bounds -> ZERO drag twitching on ALL 21 projections!
   const bounds = getAnalyticalBounds(item, spec, studioState.lon0, conicSign, moonproj.project_flat_coords);
   const [minX, minY, maxX, maxY] = bounds;
-  const padX = 20, padTop = 46, padBottom = 18;
+  const padX = 12, padTop = 40, padBottom = 10;
   const spanX = Math.max(maxX - minX, 1);
   const spanY = Math.max(maxY - minY, 1);
   const baseScale = Math.min((w - padX * 2) / spanX, (h - padTop - padBottom) / spanY);
@@ -1268,14 +1275,12 @@ function renderStudio() {
   $("hudProj").textContent = `${item.id} · lon_0=${studioState.lon0.toFixed(1)}°${extraHud} · ${studioState.zoom.toFixed(1)}×`;
   $("zoomVal").textContent = `${studioState.zoom.toFixed(1)}×`;
 
-  const extraBarsH = (studioState.splitCompare ? 42 : 0) + (studioState.dragMode === "measure" || studioState.measurePts.length > 0 ? 44 : 0);
-  const hCss = Math.max(560, window.innerHeight - 208 - extraBarsH);
-  studioState.lastViewport = renderMapToCanvas($("mapCanvas"), studioState.projId, hCss);
+  studioState.lastViewport = renderMapToCanvas($("mapCanvas"), studioState.projId, null);
 
   if (studioState.splitCompare) {
     const cmp = buildSpecForId(studioState.compareProjId);
     $("hudCompareProj").textContent = `对照: ${cmp.item.id}`;
-    studioState.compareViewport = renderMapToCanvas($("compareCanvas"), studioState.compareProjId, hCss);
+    studioState.compareViewport = renderMapToCanvas($("compareCanvas"), studioState.compareProjId, null);
   } else {
     studioState.compareViewport = null;
   }
@@ -2253,3 +2258,12 @@ window.addEventListener("resize", () => {
   if (activeTab === "studio") scheduleStudioRender();
   if (activeTab === "routes") { renderRoute(); runGeoJson(); }
 });
+if (typeof ResizeObserver !== "undefined") {
+  const ro = new ResizeObserver(() => {
+    if (activeTab === "globe") requestHeroRender();
+    if (activeTab === "studio") scheduleStudioRender();
+  });
+  ro.observe($("heroStage"));
+  ro.observe($("primaryCanvasWrap"));
+  ro.observe($("compareCanvasWrap"));
+}
