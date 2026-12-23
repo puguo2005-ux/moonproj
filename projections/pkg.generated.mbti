@@ -8,9 +8,13 @@ import {
 }
 
 // Values
+pub fn clamp_unit(Double) -> Double
+
 pub fn msfn(Double, Double, Double) -> Double
 
 pub fn phi2(Double, Double) -> Double raise @types.ProjError
+
+pub fn phi_from_q(Double, Double, Double, Double) -> Double raise @types.ProjError
 
 pub fn qsfn(Double, Double, Double) -> Double
 
@@ -42,6 +46,29 @@ pub fn AeaProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
 pub fn AeaProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
+pub(all) struct AeqdProj {
+  a : Double
+  lon_0 : Double
+  lat_0 : Double
+  sin_lat0 : Double
+  cos_lat0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+  over : Bool
+}
+pub fn AeqdProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn AeqdProj::from_params(@parser.ProjParams) -> Self
+pub fn AeqdProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AzimuthalMode {
+  NorthPole
+  SouthPole
+  Oblique
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct EquirectangularProj {
   a : Double
   rc : Double
@@ -55,6 +82,44 @@ pub(all) struct EquirectangularProj {
 pub fn EquirectangularProj::forward(Self, Double, Double) -> @types.Coord2D
 pub fn EquirectangularProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
 pub fn EquirectangularProj::inverse(Self, Double, Double) -> @types.Coord2D
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GnomProj {
+  a : Double
+  lon_0 : Double
+  lat_0 : Double
+  sin_lat0 : Double
+  cos_lat0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+  over : Bool
+}
+pub fn GnomProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn GnomProj::from_params(@parser.ProjParams) -> Self
+pub fn GnomProj::inverse(Self, Double, Double) -> @types.Coord2D
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LaeaProj {
+  mode : AzimuthalMode
+  a : Double
+  e : Double
+  one_minus_e2 : Double
+  q_p : Double
+  r_q : Double
+  sin_b1 : Double
+  cos_b1 : Double
+  d : Double
+  lon_0 : Double
+  lat_0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+  over : Bool
+}
+pub fn LaeaProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn LaeaProj::from_params(@parser.ProjParams) -> Self
+pub fn LaeaProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LccProj {
@@ -97,6 +162,22 @@ pub fn MercatorProj::from_params(@parser.ProjParams) -> Self raise @types.ProjEr
 pub fn MercatorProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
+pub(all) struct OrthoProj {
+  a : Double
+  lon_0 : Double
+  lat_0 : Double
+  sin_lat0 : Double
+  cos_lat0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+  over : Bool
+}
+pub fn OrthoProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn OrthoProj::from_params(@parser.ProjParams) -> Self
+pub fn OrthoProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Projection {
   LongLat(LongLatProj)
   Mercator(MercatorProj)
@@ -104,6 +185,11 @@ pub(all) enum Projection {
   TransverseMercator(TmercProj)
   LambertConformalConic(LccProj)
   AlbersEqualArea(AeaProj)
+  LambertAzimuthalEqualArea(LaeaProj)
+  Stereographic(StereProj)
+  AzimuthalEquidistant(AeqdProj)
+  Orthographic(OrthoProj)
+  Gnomonic(GnomProj)
 }
 pub fn Projection::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 pub fn Projection::forward_deg(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
@@ -111,6 +197,24 @@ pub fn Projection::from_params(@parser.ProjParams) -> Self raise @types.ProjErro
 pub fn Projection::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 pub fn Projection::inverse_deg(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 pub fn Projection::is_geographic(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StereProj {
+  mode : AzimuthalMode
+  e : Double
+  ak : Double
+  sin_chi0 : Double
+  cos_chi0 : Double
+  lon_0 : Double
+  lat_0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+  over : Bool
+}
+pub fn StereProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn StereProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
+pub fn StereProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TmercProj {

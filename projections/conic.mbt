@@ -245,17 +245,6 @@ pub fn AeaProj::from_params(
 }
 
 ///|
-fn clamp_unit(v : Double) -> Double {
-  if v > 1.0 {
-    1.0
-  } else if v < -1.0 {
-    -1.0
-  } else {
-    v
-  }
-}
-
-///|
 pub fn AeaProj::forward(
   self : AeaProj,
   lon_rad : Double,

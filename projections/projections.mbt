@@ -8,6 +8,11 @@ pub(all) enum Projection {
   TransverseMercator(TmercProj)
   LambertConformalConic(LccProj)
   AlbersEqualArea(AeaProj)
+  LambertAzimuthalEqualArea(LaeaProj)
+  Stereographic(StereProj)
+  AzimuthalEquidistant(AeqdProj)
+  Orthographic(OrthoProj)
+  Gnomonic(GnomProj)
 }
 
 ///|
@@ -26,6 +31,12 @@ pub fn Projection::from_params(
       Projection::TransverseMercator(TmercProj::from_params(params))
     "lcc" => Projection::LambertConformalConic(LccProj::from_params(params))
     "aea" => Projection::AlbersEqualArea(AeaProj::from_params(params))
+    "laea" =>
+      Projection::LambertAzimuthalEqualArea(LaeaProj::from_params(params))
+    "stere" => Projection::Stereographic(StereProj::from_params(params))
+    "aeqd" => Projection::AzimuthalEquidistant(AeqdProj::from_params(params))
+    "ortho" => Projection::Orthographic(OrthoProj::from_params(params))
+    "gnom" => Projection::Gnomonic(GnomProj::from_params(params))
     other => raise @types.ProjError::UnsupportedProjection(other)
   }
 }
@@ -53,6 +64,11 @@ pub fn Projection::forward(
     Projection::TransverseMercator(p) => p.forward(lon_rad, lat_rad)
     Projection::LambertConformalConic(p) => p.forward(lon_rad, lat_rad)
     Projection::AlbersEqualArea(p) => p.forward(lon_rad, lat_rad)
+    Projection::LambertAzimuthalEqualArea(p) => p.forward(lon_rad, lat_rad)
+    Projection::Stereographic(p) => p.forward(lon_rad, lat_rad)
+    Projection::AzimuthalEquidistant(p) => p.forward(lon_rad, lat_rad)
+    Projection::Orthographic(p) => p.forward(lon_rad, lat_rad)
+    Projection::Gnomonic(p) => p.forward(lon_rad, lat_rad)
   }
 }
 
@@ -70,6 +86,11 @@ pub fn Projection::inverse(
     Projection::TransverseMercator(p) => p.inverse(x, y)
     Projection::LambertConformalConic(p) => p.inverse(x, y)
     Projection::AlbersEqualArea(p) => p.inverse(x, y)
+    Projection::LambertAzimuthalEqualArea(p) => p.inverse(x, y)
+    Projection::Stereographic(p) => p.inverse(x, y)
+    Projection::AzimuthalEquidistant(p) => p.inverse(x, y)
+    Projection::Orthographic(p) => p.inverse(x, y)
+    Projection::Gnomonic(p) => p.inverse(x, y)
   }
 }
 

@@ -46,6 +46,18 @@ pub fn msfn(sin_phi : Double, cos_phi : Double, e2 : Double) -> Double {
 }
 
 ///|
+/// Clamp a floating-point value to `[-1.0, 1.0]`.
+pub fn clamp_unit(v : Double) -> Double {
+  if v > 1.0 {
+    1.0
+  } else if v < -1.0 {
+    -1.0
+  } else {
+    v
+  }
+}
+
+///|
 /// Authalic latitude factor `q(phi)` (Snyder Eq. 3-12 / PROJ `pj_qsfn`).
 pub fn qsfn(sin_phi : Double, e : Double, one_minus_e2 : Double) -> Double {
   if e < 1.0e-10 {
@@ -54,4 +66,47 @@ pub fn qsfn(sin_phi : Double, e : Double, one_minus_e2 : Double) -> Double {
   let con = e * sin_phi
   one_minus_e2 *
   (sin_phi / (1.0 - con * con) - 0.5 / e * @math.ln((1.0 - con) / (1.0 + con)))
+}
+
+///|
+/// Recover geodetic latitude `phi` (radians) from authalic parameter `q`
+/// using Snyder Eq. 3-16 Newton iteration.
+pub fn phi_from_q(
+  q : Double,
+  e : Double,
+  one_minus_e2 : Double,
+  q_p : Double,
+) -> Double raise @types.ProjError {
+  if e < 1.0e-10 {
+    return @math.asin(clamp_unit(0.5 * q))
+  }
+  if q.abs() >= q_p - 1.0e-12 {
+    return if q >= 0.0 { @types.HALF_PI } else { -@types.HALF_PI }
+  }
+  let mut phi = @math.asin(clamp_unit(0.5 * q))
+  for _i = 0; _i < 15; _i = _i + 1 {
+    let sin_p = @math.sin(phi)
+    let cos_p = @math.cos(phi)
+    if cos_p.abs() < 1.0e-12 {
+      return phi
+    }
+    let con = e * sin_p
+    let com = 1.0 - con * con
+    let dphi = 0.5 *
+      com *
+      com /
+      cos_p *
+      (
+        q / one_minus_e2 -
+        sin_p / com +
+        0.5 / e * @math.ln((1.0 - con) / (1.0 + con))
+      )
+    phi = phi + dphi
+    if dphi.abs() < 1.0e-13 {
+      return phi
+    }
+  }
+  raise @types.ProjError::ConvergenceError(
+    "authalic inverse latitude failed to converge",
+  )
 }
