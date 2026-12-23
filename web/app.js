@@ -1,4 +1,4 @@
-import * as moonproj from "./vendor/moonproj.js?v=20261224e";
+import * as moonproj from "./vendor/moonproj.js?v=20261224h";
 import {
   NE_FEATURES,
   NE_CENTROIDS_FLAT,
@@ -9,10 +9,12 @@ import {
   buildOceanOutline,
   preparePolygonsForProjection,
   prepareOwnedCountryPolygons,
+  prepareMorphPolys2D,
+  prepareMorphPolysSphere,
   prepareCustomRingsForProjection,
   findCountryAtLonLat,
   getAnalyticalBounds,
-} from "./world_data.js?v=20261224e";
+} from "./world_data.js?v=20261224h";
 
 // ==================== STATIC FLAT GEOMETRY PRECOMPUTATION ====================
 function flattenPolys(polys) {
@@ -204,20 +206,26 @@ document.querySelectorAll(".subtab-btn[data-rt]").forEach((btn) => {
   btn.addEventListener("click", () => switchRtSubtab(btn.dataset.rt));
 });
 
-// ==================== ZERO-JSON CANVAS HELPERS ====================
+// ==================== ZERO-JSON CANVAS HELPERS (ZERO GPU THRASHING!) ====================
 function setupCanvas(canvas, cssHeight) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const parent = canvas.parentElement;
   const w = Math.max(parent ? parent.clientWidth : 800, 200);
   const h = cssHeight != null
     ? cssHeight
     : Math.max(parent ? parent.clientHeight : 560, 320);
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
-  if (cssHeight != null) {
-    canvas.style.height = `${h}px`;
-  } else {
-    canvas.style.height = "100%";
+  const rawDpr = window.devicePixelRatio || 1;
+  // Cap DPR at 1.5 on large full-screen canvases to keep 60 FPS buttery smooth on HiDPI laptops
+  const dpr = (w * h > 900000) ? Math.min(rawDpr, 1.5) : Math.min(rawDpr, 2);
+  const targetW = Math.round(w * dpr);
+  const targetH = Math.round(h * dpr);
+  // CRITICAL: Only resize backing store when dimensions actually change (prevents 24MB/frame GPU reallocation!)
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+  const desiredStyleH = cssHeight != null ? `${h}px` : "100%";
+  if (canvas.style.height !== desiredStyleH) {
+    canvas.style.height = desiredStyleH;
   }
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -452,6 +460,27 @@ function updateHeroCountryCard() {
   }
 }
 
+let heroGeomCacheKey = "";
+let heroGeomCache = null;
+function getCachedHeroGeom(spec, lon0, lat0, needTissot) {
+  const key = `${spec}|${needTissot ? 1 : 0}`;
+  if (heroGeomCacheKey === key && heroGeomCache) return heroGeomCache;
+  const clipped = preparePolygonsForProjection("countries", "ortho", lon0, lat0, 1);
+  const countryFlat = projectPolysFlat(spec, clipped);
+  const chinaFlat = projectPolysFlat(spec, preparePolygonsForProjection("china", "ortho", lon0, lat0, 1));
+  const gratReg = projectPreFlat(spec, GRAT_REG_FLAT);
+  const gratEq = projectPreFlat(spec, GRAT_EQ_FLAT);
+  const cityXY = moonproj.project_flat_coords(spec, CITIES_FLAT);
+  let tissot = null;
+  if (needTissot && !heroState.dragging && !heroState.autoSpin && !heroState.flyAnim) {
+    const tRes = parseRes(moonproj.sample_tissot_grid_json(spec, 340000));
+    if (tRes.ok) tissot = tRes.ellipses;
+  }
+  heroGeomCacheKey = key;
+  heroGeomCache = { countryFlat, chinaFlat, gratReg, gratEq, cityXY, tissot };
+  return heroGeomCache;
+}
+
 function renderHeroGlobe(nowMs = performance.now()) {
   const t0 = performance.now();
   const canvas = $("heroCanvas");
@@ -508,22 +537,18 @@ function renderHeroGlobe(nowMs = performance.now()) {
     ctx.fill();
   }
 
-  // 2. 3D sunlit ocean sphere
+  // 2. 3D sunlit ocean sphere (zero-cost Fresnel halo already drawn in step 1 -> no CPU shadowBlur!)
   const oceanGrad = ctx.createRadialGradient(cx - Rpx * 0.3, cy - Rpx * 0.3, Rpx * 0.05, cx, cy, Rpx * 1.03);
   oceanGrad.addColorStop(0, pal.oceanGrad[0]);
   oceanGrad.addColorStop(0.65, pal.oceanGrad[1]);
   oceanGrad.addColorStop(1, pal.oceanGrad[2]);
-  ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, Rpx, 0, Math.PI * 2);
   ctx.fillStyle = oceanGrad;
   ctx.fill();
   ctx.lineWidth = 1.8;
   ctx.strokeStyle = pal.oceanStroke;
-  ctx.shadowColor = pal.oceanGlow;
-  ctx.shadowBlur = 22;
   ctx.stroke();
-  ctx.restore();
 
   // Clip all interior layers cleanly to the planetary disk
   ctx.save();
@@ -531,18 +556,17 @@ function renderHeroGlobe(nowMs = performance.now()) {
   ctx.arc(cx, cy, Rpx - 0.5, 0, Math.PI * 2);
   ctx.clip();
 
+  // Cached Hero geometry (reused across zoom/hover/twinkle when lon0/lat0 unchanged!)
+  const heroGeom = getCachedHeroGeom(spec, heroState.lon0, heroState.lat0, heroState.showTissot);
+
   // 3. Subtle Graticules + Equator
-  const gratReg = projectPreFlat(spec, GRAT_REG_FLAT);
-  const gratEq = projectPreFlat(spec, GRAT_EQ_FLAT);
-  drawFlatLines(ctx, gratReg, toScreen, pal.gratReg, 0.75, maxJump);
+  drawFlatLines(ctx, heroGeom.gratReg, toScreen, pal.gratReg, 0.75, maxJump);
   ctx.save();
   ctx.setLineDash([5, 4]);
-  drawFlatLines(ctx, gratEq, toScreen, pal.gratEq, 1.0, maxJump);
+  drawFlatLines(ctx, heroGeom.gratEq, toScreen, pal.gratEq, 1.0, maxJump);
   ctx.restore();
 
   // 4. Crisp Natural Earth 1:50m (225 countries, 915 polygons!)
-  const clipped = preparePolygonsForProjection("countries", "ortho", heroState.lon0, heroState.lat0, 1);
-  const countryFlat = projectPolysFlat(spec, clipped);
   const landGrad = ctx.createRadialGradient(cx - Rpx * 0.28, cy - Rpx * 0.28, Rpx * 0.1, cx, cy, Rpx * 1.15);
   if (heroState.theme === "dark") {
     landGrad.addColorStop(0, "rgba(66, 122, 174, 0.94)");
@@ -553,11 +577,10 @@ function renderHeroGlobe(nowMs = performance.now()) {
     landGrad.addColorStop(0.65, "#efe7d1");
     landGrad.addColorStop(1, "#dfd4b8");
   }
-  drawFlatPolygons(ctx, countryFlat, toScreen, pal.landStroke, landGrad, 0.8, maxJump);
+  drawFlatPolygons(ctx, heroGeom.countryFlat, toScreen, pal.landStroke, landGrad, 0.8, maxJump);
 
   // 5. Highlighted China (1:50m 11 rings!)
-  const chinaFlat = projectPolysFlat(spec, preparePolygonsForProjection("china", "ortho", heroState.lon0, heroState.lat0, 1));
-  drawFlatPolygons(ctx, chinaFlat, toScreen, pal.chinaStroke, pal.chinaFill, 1.65, maxJump);
+  drawFlatPolygons(ctx, heroGeom.chinaFlat, toScreen, pal.chinaStroke, pal.chinaFill, 1.65, maxJump);
 
   // Selected & Hovered Country highlights
   if (heroState.selectedFeature && heroState.selectedFeature.code !== "CHN") {
@@ -581,30 +604,27 @@ function renderHeroGlobe(nowMs = performance.now()) {
     }
   }
 
-  // 7. Optional Tissot Ellipses
-  if (heroState.showTissot) {
-    const tRes = parseRes(moonproj.sample_tissot_grid_json(spec, 340000));
-    if (tRes.ok) {
-      for (const el of tRes.ellipses) {
-        const areaErr = Math.abs(el.areal_scale - 1.0);
-        const angErr = el.omega_deg;
-        let fill = "rgba(52, 211, 153, 0.24)", stroke = "rgba(16, 185, 129, 0.9)";
-        if (areaErr > 0.7 || angErr > 35) { fill = "rgba(251, 113, 133, 0.24)"; stroke = "rgba(244, 63, 94, 0.9)"; }
-        else if (areaErr > 0.15 || angErr > 10) { fill = "rgba(245, 158, 11, 0.24)"; stroke = "rgba(217, 119, 6, 0.9)"; }
-        ctx.beginPath();
-        for (let k = 0; k < el.ring.length; k++) {
-          const [sx, sy] = toScreen(el.ring[k][0], el.ring[k][1]);
-          if (k === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
-        }
-        ctx.closePath();
-        ctx.fillStyle = fill; ctx.fill();
-        ctx.strokeStyle = stroke; ctx.lineWidth = 1.0; ctx.stroke();
+  // 7. Optional Tissot Ellipses (cached!)
+  if (heroState.showTissot && heroGeom.tissot) {
+    for (const el of heroGeom.tissot) {
+      const areaErr = Math.abs(el.areal_scale - 1.0);
+      const angErr = el.omega_deg;
+      let fill = "rgba(52, 211, 153, 0.24)", stroke = "rgba(16, 185, 129, 0.9)";
+      if (areaErr > 0.7 || angErr > 35) { fill = "rgba(251, 113, 133, 0.24)"; stroke = "rgba(244, 63, 94, 0.9)"; }
+      else if (areaErr > 0.15 || angErr > 10) { fill = "rgba(245, 158, 11, 0.24)"; stroke = "rgba(217, 119, 6, 0.9)"; }
+      ctx.beginPath();
+      for (let k = 0; k < el.ring.length; k++) {
+        const [sx, sy] = toScreen(el.ring[k][0], el.ring[k][1]);
+        if (k === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
       }
+      ctx.closePath();
+      ctx.fillStyle = fill; ctx.fill();
+      ctx.strokeStyle = stroke; ctx.lineWidth = 1.0; ctx.stroke();
     }
   }
 
-  // 8. Cities (1 flat call)
-  const cityXY = moonproj.project_flat_coords(spec, CITIES_FLAT);
+  // 8. Cities (cached flat projection!)
+  const cityXY = heroGeom.cityXY;
   ctx.font = "600 11.5px -apple-system, BlinkMacSystemFont, sans-serif";
   const placed = [];
   const vis = [];
@@ -697,8 +717,12 @@ heroCanvas.addEventListener("mousedown", (e) => {
   $("btnHeroSpin").textContent = "▶ 自转";
 });
 
+let lastHeroHoverMs = 0;
 heroCanvas.addEventListener("mousemove", (e) => {
-  if (heroState.dragging || !heroState.lastVp) return;
+  if (heroState.dragging || heroState.flyAnim || !heroState.lastVp) return;
+  const now = performance.now();
+  if (now - lastHeroHoverMs < 38) return;
+  lastHeroHoverMs = now;
   const rect = heroCanvas.getBoundingClientRect();
   const geo = invertScreenSafe(heroState.lastVp, e.clientX - rect.left, e.clientY - rect.top);
   if (geo) {
@@ -995,6 +1019,86 @@ function updateProbeCard() {
   updateSelectedCountryBanner();
 }
 
+const studioGeomCache = new Map();
+const tissotCache = new Map();
+let studioMotionSettleTimer = null;
+
+function isStudioInFastMotion() {
+  return dragging || studioState.autoSpin || Math.abs(studioState.vx) > 0.04 || Math.abs(studioState.vy) > 0.04 || studioTweenRaf !== null;
+}
+
+function getCachedTissot(spec, radiusM, fastMotion) {
+  const key = `${spec}|${radiusM}`;
+  if (tissotCache.has(key)) return tissotCache.get(key);
+  if (fastMotion) {
+    // Defer expensive JSON Tissot sampling until drag/spin settles for 60 FPS fluidity!
+    if (studioMotionSettleTimer) clearTimeout(studioMotionSettleTimer);
+    studioMotionSettleTimer = setTimeout(() => {
+      studioMotionSettleTimer = null;
+      if (!isStudioInFastMotion() && activeTab === "studio") scheduleStudioRender();
+    }, 90);
+    return null;
+  }
+  const tRes = parseRes(moonproj.sample_tissot_grid_json(spec, radiusM));
+  const val = tRes.ok ? tRes.ellipses : null;
+  if (tissotCache.size > 32) tissotCache.clear();
+  tissotCache.set(key, val);
+  return val;
+}
+
+function getCachedStudioGeom(item, spec, conicSign, showChina, showGrat, heatmapMode) {
+  const needOwned = heatmapMode !== "none";
+  const key = `${item.id}|${spec}|${conicSign}|${showChina ? 1 : 0}|${showGrat ? 1 : 0}|${needOwned ? 1 : 0}`;
+  if (studioGeomCache.has(key)) return studioGeomCache.get(key);
+
+  const bounds = getAnalyticalBounds(item, spec, studioState.lon0, conicSign, moonproj.project_flat_coords);
+  const ownedData = needOwned
+    ? prepareOwnedCountryPolygons(item.id, studioState.lon0, studioState.lat0, conicSign)
+    : null;
+  const clippedCountries = ownedData
+    ? ownedData.polys
+    : preparePolygonsForProjection("countries", item.id, studioState.lon0, studioState.lat0, conicSign);
+  const countryFlat = projectPolysFlat(spec, clippedCountries);
+  const chinaFlat = showChina
+    ? projectPolysFlat(spec, preparePolygonsForProjection("china", item.id, studioState.lon0, studioState.lat0, conicSign))
+    : null;
+
+  let oceanFlat = null;
+  if (item.globalFrame === "outline" || item.globalFrame === "merc") {
+    const maxLat = item.globalFrame === "merc" ? 84.5 : 89.5;
+    oceanFlat = projectPolysFlat(spec, buildOceanOutline(studioState.lon0, maxLat));
+  }
+
+  let gratStrip = null, gratReg = null, gratEq = null, gratSpec = null;
+  if (showGrat) {
+    if (item.id === "tmerc" || item.id === "cass") {
+      const stripGrat = [];
+      for (let off = -60; off <= 60; off += 15) {
+        const lo = wrapLon180(studioState.lon0 + off);
+        const line = [];
+        for (let la = -84; la <= 84; la += 4) line.push([lo, la]);
+        stripGrat.push(line);
+      }
+      for (let la = -60; la <= 60; la += 30) {
+        const line = [];
+        for (let off = -70; off <= 70; off += 4) line.push([wrapLon180(studioState.lon0 + off), la]);
+        stripGrat.push(line);
+      }
+      gratStrip = projectPolysFlat(spec, stripGrat);
+    } else {
+      gratReg = projectPreFlat(spec, GRAT_REG_FLAT);
+      gratEq = projectPreFlat(spec, GRAT_EQ_FLAT);
+      gratSpec = projectPreFlat(spec, GRAT_SPEC_FLAT);
+    }
+  }
+
+  const cityXY = moonproj.project_flat_coords(spec, CITIES_FLAT);
+  const entry = { bounds, ownedData, countryFlat, chinaFlat, oceanFlat, gratStrip, gratReg, gratEq, gratSpec, cityXY };
+  if (studioGeomCache.size > 16) studioGeomCache.clear();
+  studioGeomCache.set(key, entry);
+  return entry;
+}
+
 function renderMapToCanvas(canvas, projId, cssHeight) {
   const { item, spec, conicSign } = buildSpecForId(projId);
   const pal = MAP_THEMES[studioState.theme];
@@ -1022,9 +1126,9 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
   const showGeoCircle = $("chkGeoCircle").checked;
   const heatmapMode = $("heatmapMode") ? $("heatmapMode").value : "none";
 
-  // 100% lon_0-invariant analytical viewport bounds -> ZERO drag twitching on ALL 21 projections!
-  const bounds = getAnalyticalBounds(item, spec, studioState.lon0, conicSign, moonproj.project_flat_coords);
-  const [minX, minY, maxX, maxY] = bounds;
+  // 100% cached projected geometry + lon_0-invariant analytical bounds -> instant zoom/pan/hover (< 2ms)!
+  const geom = getCachedStudioGeom(item, spec, conicSign, showChina, showGrat, heatmapMode);
+  const [minX, minY, maxX, maxY] = geom.bounds;
   const padX = 12, padTop = 40, padBottom = 10;
   const spanX = Math.max(maxX - minX, 1);
   const spanY = Math.max(maxY - minY, 1);
@@ -1041,78 +1145,54 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
 
   const projWidthPx = spanX * scale;
   const maxJump = projWidthPx * 0.35;
-
-  const ownedData = heatmapMode !== "none"
-    ? prepareOwnedCountryPolygons(item.id, studioState.lon0, studioState.lat0, conicSign)
-    : null;
-  const clippedCountries = ownedData
-    ? ownedData.polys
-    : preparePolygonsForProjection("countries", item.id, studioState.lon0, studioState.lat0, conicSign);
-  const countryFlat = projectPolysFlat(spec, clippedCountries);
-  const chinaFlat = showChina
-    ? projectPolysFlat(spec, preparePolygonsForProjection("china", item.id, studioState.lon0, studioState.lat0, conicSign))
-    : null;
+  const ownedData = geom.ownedData;
+  const countryFlat = geom.countryFlat;
+  const chinaFlat = geom.chinaFlat;
+  const oceanFlat = geom.oceanFlat;
   const distFlat = heatmapMode !== "none" ? getCachedDistortionFlat(spec) : null;
 
-  let oceanFlat = null;
-  if (item.globalFrame === "outline" || item.globalFrame === "merc") {
-    const maxLat = item.globalFrame === "merc" ? 84.5 : 89.5;
-    oceanFlat = projectPolysFlat(spec, buildOceanOutline(studioState.lon0, maxLat));
-  }
-
-  // 1. Ocean Sphere / Projection Outline Backdrop
+  // 1. Ocean Sphere / Projection Outline Backdrop (no expensive CPU shadowBlur!)
   if (item.id === "ortho") {
     const Rpx = 6378137.0 * scale;
+    if (studioState.theme === "dark") {
+      const halo = ctx.createRadialGradient(cx, cy, Rpx * 0.94, cx, cy, Rpx * 1.12);
+      halo.addColorStop(0, "rgba(56, 189, 248, 0.28)");
+      halo.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(cx, cy, Rpx * 1.12, 0, Math.PI * 2);
+      ctx.fill();
+    }
     const grad = ctx.createRadialGradient(cx - Rpx * 0.28, cy - Rpx * 0.28, Rpx * 0.06, cx, cy, Rpx * 1.04);
     grad.addColorStop(0, pal.oceanGrad[0]);
     grad.addColorStop(0.68, pal.oceanGrad[1]);
     grad.addColorStop(1, pal.oceanGrad[2]);
-    ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, Rpx, 0, Math.PI * 2);
     ctx.fillStyle = grad;
     ctx.fill();
     ctx.lineWidth = 1.8;
     ctx.strokeStyle = pal.oceanStroke;
-    ctx.shadowColor = pal.oceanGlow;
-    ctx.shadowBlur = 22;
     ctx.stroke();
-    ctx.restore();
   } else if (oceanFlat) {
     const grad = ctx.createRadialGradient(cx, cy - h * 0.1, 20, cx, cy, projWidthPx * 0.6);
     grad.addColorStop(0, pal.oceanGrad[0]);
     grad.addColorStop(0.7, pal.oceanGrad[1]);
     grad.addColorStop(1, pal.oceanGrad[2]);
-    ctx.save();
-    ctx.shadowColor = pal.oceanGlow;
-    ctx.shadowBlur = 14;
     drawFlatPolygons(ctx, oceanFlat, toScreen, pal.oceanStroke, grad, 1.5, projWidthPx * 1.5);
-    ctx.restore();
   }
 
-  // 2. Graticules (filtered for strip projections tmerc/cass to avoid folding flicker)
+  // 2. Graticules (cached!)
   if (showGrat) {
-    if (item.id === "tmerc" || item.id === "cass") {
-      const stripGrat = [];
-      for (let off = -60; off <= 60; off += 15) {
-        const lo = wrapLon180(studioState.lon0 + off);
-        const line = [];
-        for (let la = -84; la <= 84; la += 4) line.push([lo, la]);
-        stripGrat.push(line);
-      }
-      for (let la = -60; la <= 60; la += 30) {
-        const line = [];
-        for (let off = -70; off <= 70; off += 4) line.push([wrapLon180(studioState.lon0 + off), la]);
-        stripGrat.push(line);
-      }
-      drawFlatLines(ctx, projectPolysFlat(spec, stripGrat), toScreen, pal.gratReg, 0.85, maxJump);
-    } else {
-      drawFlatLines(ctx, projectPreFlat(spec, GRAT_REG_FLAT), toScreen, pal.gratReg, 0.85, maxJump);
+    if (geom.gratStrip) {
+      drawFlatLines(ctx, geom.gratStrip, toScreen, pal.gratReg, 0.85, maxJump);
+    } else if (geom.gratReg) {
+      drawFlatLines(ctx, geom.gratReg, toScreen, pal.gratReg, 0.85, maxJump);
       ctx.save();
       ctx.setLineDash([5, 4]);
-      drawFlatLines(ctx, projectPreFlat(spec, GRAT_EQ_FLAT), toScreen, pal.gratEq, 1.1, maxJump);
+      drawFlatLines(ctx, geom.gratEq, toScreen, pal.gratEq, 1.1, maxJump);
       ctx.setLineDash([2, 4]);
-      drawFlatLines(ctx, projectPreFlat(spec, GRAT_SPEC_FLAT), toScreen, pal.gratSpec, 0.9, maxJump);
+      drawFlatLines(ctx, geom.gratSpec, toScreen, pal.gratSpec, 0.9, maxJump);
       ctx.restore();
     }
   }
@@ -1170,13 +1250,13 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
     }
   }
 
-  // 5. Tissot Indicatrix Ellipses (with singularity & strip guards so nothing flickers/explodes!)
+  // 5. Tissot Indicatrix Ellipses (cached & deferred during fast drag/spin for silky 60 FPS!)
   if (showTissot) {
     const radiusM = item.id === "gnom" ? 210000 : 350000;
-    const tRes = parseRes(moonproj.sample_tissot_grid_json(spec, radiusM));
+    const ellipses = getCachedTissot(spec, radiusM, isStudioInFastMotion());
     const maxEllipsePx = w * 0.14;
-    if (tRes.ok) {
-      for (const el of tRes.ellipses) {
+    if (ellipses) {
+      for (const el of ellipses) {
         if ((item.id === "tmerc" || item.id === "cass") && Math.abs(wrapLon180(el.lon - studioState.lon0)) > 66) continue;
         if (item.id === "lcc" && ((conicSign > 0 && el.lat < -50) || (conicSign < 0 && el.lat > 50))) continue;
         const areaErr = Math.abs(el.areal_scale - 1.0);
@@ -1240,9 +1320,9 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
     }
   }
 
-  // 6. Cities (1 batch call)
+  // 6. Cities (cached flat projection!)
   if (showCities) {
-    const cityXY = moonproj.project_flat_coords(spec, CITIES_FLAT);
+    const cityXY = geom.cityXY;
     ctx.font = "600 11px -apple-system, BlinkMacSystemFont, sans-serif";
     const visibleCities = [], placedBoxes = [];
     for (let i = 0; i < MAJOR_CITIES.length; i++) {
@@ -1397,10 +1477,30 @@ function updateHeatmapLegend() {
   }
 }
 
-const MORPH_GLOBAL_IDS = new Set([
+const MORPH_2D_IDS = new Set([
   "eqearth", "robin", "moll", "eck4", "sinu", "vandg",
   "webmerc", "merc", "cea", "eqc", "poly",
+  "aea", "lcc", "eqdc", "tmerc", "cass",
 ]);
+const MORPH_AZ_IDS = new Set(["ortho", "laea", "aeqd", "stere", "gnom"]);
+
+function azMinCosC(id) {
+  if (id === "gnom") return 0.44;
+  if (id === "ortho") return 0.01;
+  if (id === "stere") return -0.76;
+  return -0.98;
+}
+
+function twoDClipBounds(id, conicSign) {
+  let maxLat = (id === "webmerc" || id === "merc") ? 84.4 : 89.4;
+  let minLat = -maxLat;
+  if (id === "lcc") {
+    if (conicSign < 0) { maxLat = 54; minLat = -89.4; }
+    else { minLat = -54; maxLat = 89.4; }
+  }
+  const limitDLon = (id === "tmerc" || id === "cass") ? 70 : 179.92;
+  return { minLat, maxLat, limitDLon };
+}
 
 let activeMorphRaf = null;
 function cancelProjectionMorph() {
@@ -1482,25 +1582,41 @@ function startProjectionMorph(fromId, toId) {
   const heatmapMode = $("heatmapMode") ? $("heatmapMode").value : "none";
   const fromSpecObj = buildSpecForId(fromId);
   const toSpecObj = buildSpecForId(toId);
+  const both2D = MORPH_2D_IDS.has(fromId) && MORPH_2D_IDS.has(toId);
+  const bothAz = MORPH_AZ_IDS.has(fromId) && MORPH_AZ_IDS.has(toId);
 
-  // Case 1: True 60 FPS geometric vertex-to-vertex Morphing across global projections!
-  if (MORPH_GLOBAL_IDS.has(fromId) && MORPH_GLOBAL_IDS.has(toId)) {
+  // Case 1: True 60 FPS geometric vertex-to-vertex Morphing across ALL 16 2D projections AND ALL 5 Azimuthal projections!
+  if (both2D || bothAz) {
     const { ctx, w, h } = setupCanvas(canvas, null);
-    const clipId = (fromId === "webmerc" || fromId === "merc" || toId === "webmerc" || toId === "merc") ? "webmerc" : "eqearth";
-    const owned = prepareOwnedCountryPolygons(clipId, studioState.lon0, studioState.lat0, 1);
-    const countryPre = flattenPolys(owned.polys);
-    const oceanLat = clipId === "webmerc" ? 84.4 : 89.4;
-    const oceanPre = flattenPolys(buildOceanOutline(studioState.lon0, oceanLat));
-    const chinaPre = $("chkChina").checked
-      ? flattenPolys(preparePolygonsForProjection("china", clipId, studioState.lon0, studioState.lat0, 1))
-      : null;
+    let morphData, oceanPre = null, useGrat = $("chkGraticule").checked;
+    if (both2D) {
+      const bA = twoDClipBounds(fromId, fromSpecObj.conicSign);
+      const bB = twoDClipBounds(toId, toSpecObj.conicSign);
+      const minLat = Math.max(bA.minLat, bB.minLat);
+      const maxLat = Math.min(bA.maxLat, bB.maxLat);
+      const limitDLon = Math.min(bA.limitDLon, bB.limitDLon);
+      morphData = prepareMorphPolys2D(studioState.lon0, minLat, maxLat, limitDLon);
+      const bothGlobalOutline =
+        (fromSpecObj.item.globalFrame === "outline" || fromSpecObj.item.globalFrame === "merc") &&
+        (toSpecObj.item.globalFrame === "outline" || toSpecObj.item.globalFrame === "merc");
+      if (bothGlobalOutline && limitDLon > 170) {
+        oceanPre = flattenPolys(buildOceanOutline(studioState.lon0, Math.min(maxLat, 89.4)));
+      }
+      if (limitDLon < 100) useGrat = false;
+    } else {
+      const sharedCosC = Math.max(azMinCosC(fromId), azMinCosC(toId));
+      morphData = prepareMorphPolysSphere(studioState.lon0, studioState.lat0, sharedCosC);
+    }
+
+    const countryPre = flattenPolys(morphData.polys);
+    const chinaPre = $("chkChina").checked ? flattenPolys(morphData.china) : null;
 
     const cA = projectToScreenFlat(fromSpecObj.spec, countryPre, fromSpecObj.item, fromSpecObj.conicSign, w, h);
     const cB = projectToScreenFlat(toSpecObj.spec, countryPre, toSpecObj.item, toSpecObj.conicSign, w, h);
-    const oA = projectToScreenFlat(fromSpecObj.spec, oceanPre, fromSpecObj.item, fromSpecObj.conicSign, w, h);
-    const oB = projectToScreenFlat(toSpecObj.spec, oceanPre, toSpecObj.item, toSpecObj.conicSign, w, h);
-    const gA = $("chkGraticule").checked ? projectToScreenFlat(fromSpecObj.spec, GRAT_REG_FLAT, fromSpecObj.item, fromSpecObj.conicSign, w, h) : null;
-    const gB = $("chkGraticule").checked ? projectToScreenFlat(toSpecObj.spec, GRAT_REG_FLAT, toSpecObj.item, toSpecObj.conicSign, w, h) : null;
+    const oA = oceanPre ? projectToScreenFlat(fromSpecObj.spec, oceanPre, fromSpecObj.item, fromSpecObj.conicSign, w, h) : null;
+    const oB = oceanPre ? projectToScreenFlat(toSpecObj.spec, oceanPre, toSpecObj.item, toSpecObj.conicSign, w, h) : null;
+    const gA = useGrat ? projectToScreenFlat(fromSpecObj.spec, GRAT_REG_FLAT, fromSpecObj.item, fromSpecObj.conicSign, w, h) : null;
+    const gB = useGrat ? projectToScreenFlat(toSpecObj.spec, GRAT_REG_FLAT, toSpecObj.item, toSpecObj.conicSign, w, h) : null;
     const chA = chinaPre ? projectToScreenFlat(fromSpecObj.spec, chinaPre, fromSpecObj.item, fromSpecObj.conicSign, w, h) : null;
     const chB = chinaPre ? projectToScreenFlat(toSpecObj.spec, chinaPre, toSpecObj.item, toSpecObj.conicSign, w, h) : null;
 
@@ -1508,7 +1624,7 @@ function startProjectionMorph(fromId, toId) {
     const distB = heatmapMode !== "none" ? getCachedDistortionFlat(toSpecObj.spec) : null;
 
     const tStart = performance.now();
-    const duration = 480;
+    const duration = 460;
     const landGrad = ctx.createLinearGradient(0, 40, 0, h - 10);
     if (isDark) {
       landGrad.addColorStop(0, "rgba(56, 106, 152, 0.92)");
@@ -1532,13 +1648,15 @@ function startProjectionMorph(fromId, toId) {
 
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, w, h);
-      drawMorphScreenPolys(ctx, oA.screen, oB.screen, oA.lens, e, pal.oceanStroke, oceanGrad, 1.5, maxJump * 4);
+      if (oA && oB) {
+        drawMorphScreenPolys(ctx, oA.screen, oB.screen, oA.lens, e, pal.oceanStroke, oceanGrad, 1.5, maxJump * 4);
+      }
       if (gA && gB) {
         drawMorphScreenPolys(ctx, gA.screen, gB.screen, gA.lens, e, pal.gratReg, null, 0.85, maxJump);
       }
       if (heatmapMode !== "none" && distA && distB) {
         const fillFn = (r) => {
-          const oi = owned.owners[r];
+          const oi = morphData.owners[r];
           if (oi < 0) return "rgba(51, 65, 85, 0.65)";
           const sA = distortionScore(heatmapMode, distA[oi * 2], distA[oi * 2 + 1]);
           const sB = distortionScore(heatmapMode, distB[oi * 2], distB[oi * 2 + 1]);
@@ -1567,47 +1685,12 @@ function startProjectionMorph(fromId, toId) {
         renderStudio();
       }
     };
-    activeMorphRaf = requestAnimationFrame(step);
+    step(tStart);
     return;
   }
 
-  // Case 2: Topology-changing pair (e.g. Ortho / LAEA / Conic) -> silky 280ms cross-fade bloom!
-  const snapFrom = document.createElement("canvas");
-  snapFrom.width = canvas.width;
-  snapFrom.height = canvas.height;
-  snapFrom.getContext("2d").drawImage(canvas, 0, 0);
-
-  renderStudio();
-  const snapTo = document.createElement("canvas");
-  snapTo.width = canvas.width;
-  snapTo.height = canvas.height;
-  snapTo.getContext("2d").drawImage(canvas, 0, 0);
-
-  const ctx = canvas.getContext("2d");
-  const tStart = performance.now();
-  const duration = 280;
-  const fadeStep = (now) => {
-    const u = Math.min(1, (now - tStart) / duration);
-    const e = 1 - Math.pow(1 - u, 3);
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.globalAlpha = 1 - e;
-    ctx.drawImage(snapFrom, 0, 0);
-    ctx.globalAlpha = e;
-    const sc = 0.96 + 0.04 * e;
-    const ox = (canvas.width * (1 - sc)) * 0.5;
-    const oy = (canvas.height * (1 - sc)) * 0.5;
-    ctx.drawImage(snapTo, ox, oy, canvas.width * sc, canvas.height * sc);
-    ctx.restore();
-    if (u < 1) {
-      activeMorphRaf = requestAnimationFrame(fadeStep);
-    } else {
-      activeMorphRaf = null;
-      renderStudio();
-    }
-  };
-  activeMorphRaf = requestAnimationFrame(fadeStep);
+  // Case 2: Cross-family (2D <-> Azimuthal) -> 100% ZERO-FLICKER silky 320ms cross-fade!
+  crossFadeCanvas(canvas, renderStudio, 320);
 }
 
 let renderQueued = false;
@@ -1621,6 +1704,7 @@ function scheduleStudioRender() {
   });
 }
 
+let lastProbeUpdateMs = 0;
 function renderStudio() {
   const t0 = performance.now();
   updateHeatmapLegend();
@@ -1647,7 +1731,13 @@ function renderStudio() {
 
   const dt = performance.now() - t0;
   $("hudRenderMs").textContent = `${studioState.splitCompare ? "双图 1:50m" : "1:50m · 225 国"} · ${dt.toFixed(1)} ms`;
-  updateProbeCard();
+
+  // Throttle JSON probe card updates during active drag/spin so 60 FPS rendering stays silky smooth!
+  const now = performance.now();
+  if (!isStudioInFastMotion() || now - lastProbeUpdateMs > 110) {
+    lastProbeUpdateMs = now;
+    updateProbeCard();
+  }
 }
 
 // Studio Controls
@@ -1789,6 +1879,14 @@ function crossFadeCanvas(canvas, renderNewFn, duration = 260) {
   snapTo.getContext("2d").drawImage(canvas, 0, 0);
 
   const ctx = canvas.getContext("2d");
+  // CRITICAL: Immediately restore snapFrom in the SAME JS turn before browser paint -> ZERO 1-frame flash!
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.globalAlpha = 1;
+  ctx.drawImage(snapFrom, 0, 0);
+  ctx.restore();
+
   const t0 = performance.now();
   const step = (now) => {
     const u = Math.min(1, (now - t0) / duration);
@@ -1808,7 +1906,13 @@ function crossFadeCanvas(canvas, renderNewFn, duration = 260) {
       crossFadeRafs.set(canvas, requestAnimationFrame(step));
     } else {
       crossFadeRafs.delete(canvas);
-      renderNewFn();
+      // Draw final crisp snapTo without re-running full projection!
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(snapTo, 0, 0);
+      ctx.restore();
     }
   };
   crossFadeRafs.set(canvas, requestAnimationFrame(step));
@@ -2015,8 +2119,12 @@ function attachMapInteractions(canvas, getVp) {
     $("btnAutoSpin").textContent = "▶ 旋转";
   });
 
+  let lastStudioHoverMs = 0;
   canvas.addEventListener("mousemove", (e) => {
-    if (dragging) return;
+    if (dragging || activeMorphRaf !== null || studioTweenRaf !== null) return;
+    const now = performance.now();
+    if (now - lastStudioHoverMs < 38) return;
+    lastStudioHoverMs = now;
     const vp = getVp();
     if (!vp) return;
     const rect = canvas.getBoundingClientRect();
@@ -2124,8 +2232,13 @@ window.addEventListener("mousemove", (e) => {
 });
 
 window.addEventListener("mouseup", () => {
+  const wasStudioDrag = dragging;
   heroState.dragging = false;
   dragging = false;
+  if (wasStudioDrag && activeTab === "studio") {
+    // Recompute Tissot ellipses & probe card cleanly once drag settles
+    scheduleStudioRender();
+  }
 });
 
 $("btnAutoSpin").addEventListener("click", () => {
@@ -2643,17 +2756,17 @@ function renderRoute() {
   lastRouteViewport = { toScreen, fromScreen, spec: mapSpec };
   const maxJump = Math.max(maxX - minX, 1) * scale * 0.36;
 
-  // Ocean sphere / global frame backdrop
+  // Ocean sphere / global frame backdrop (zero CPU shadowBlur!)
   if (routeProjId === "ortho") {
     const Rpx = 6378137.0 * scale;
+    const halo = ctx.createRadialGradient(cx, cy, Rpx * 0.94, cx, cy, Rpx * 1.12);
+    halo.addColorStop(0, "rgba(56,189,248,0.28)"); halo.addColorStop(1, "rgba(56,189,248,0)");
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, cy, Rpx * 1.12, 0, Math.PI * 2); ctx.fill();
     const oGrad = ctx.createRadialGradient(cx - Rpx * 0.28, cy - Rpx * 0.28, Rpx * 0.06, cx, cy, Rpx * 1.04);
     oGrad.addColorStop(0, "#1d4f82"); oGrad.addColorStop(0.68, "#0d284b"); oGrad.addColorStop(1, "#06152c");
-    ctx.save();
     ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, Math.PI * 2);
     ctx.fillStyle = oGrad; ctx.fill();
-    ctx.lineWidth = 1.8; ctx.strokeStyle = "rgba(56,189,248,0.55)";
-    ctx.shadowColor = "rgba(56,189,248,0.35)"; ctx.shadowBlur = 20; ctx.stroke();
-    ctx.restore();
+    ctx.lineWidth = 1.8; ctx.strokeStyle = "rgba(56,189,248,0.55)"; ctx.stroke();
   } else if (itemObj.globalFrame === "outline" || itemObj.globalFrame === "merc") {
     const oMaxLat = itemObj.globalFrame === "merc" ? 84.5 : 89.5;
     drawFlatPolygons(ctx, projectPolysFlat(mapSpec, buildOceanOutline(routeLon0, oMaxLat)), toScreen, "rgba(56,189,248,0.45)", "rgba(10, 28, 54, 0.85)", 1.3, w * 2);

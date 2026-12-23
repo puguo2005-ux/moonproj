@@ -882,6 +882,38 @@ export function prepareOwnedCountryPolygons(projId, lon0, lat0, conicSign = 1) {
   return clipMetasWithOwners(OWNED_COUNTRY_METAS, projId, lon0, lat0, conicSign);
 }
 
+export function prepareMorphPolys2D(lon0, minLat, maxLat, limitDLon) {
+  const polys = [], owners = [];
+  for (const meta of OWNED_COUNTRY_METAS) {
+    const pieces = clipRing2D(meta, lon0, minLat, maxLat, limitDLon);
+    for (const p of pieces) { polys.push(p); owners.push(meta.ownerIdx ?? -1); }
+  }
+  const china = [];
+  for (const meta of CHINA_META) {
+    const pieces = clipRing2D(meta, lon0, minLat, maxLat, limitDLon);
+    for (const p of pieces) china.push(p);
+  }
+  return { polys, owners, china };
+}
+
+export function prepareMorphPolysSphere(lon0, lat0, minCosC) {
+  const lo = lon0 * DEG2RAD, la = lat0 * DEG2RAD;
+  const cx = Math.cos(la) * Math.cos(lo), cy = Math.cos(la) * Math.sin(lo), cz = Math.sin(la);
+  const ex = -Math.sin(lo), ey = Math.cos(lo), ez = 0;
+  const nx = -Math.sin(la) * Math.cos(lo), ny = -Math.sin(la) * Math.sin(lo), nz = Math.cos(la);
+  const polys = [], owners = [];
+  for (const meta of OWNED_COUNTRY_METAS) {
+    const pieces = clipRingSphere(meta, cx, cy, cz, ex, ey, ez, nx, ny, nz, minCosC);
+    for (const p of pieces) { polys.push(p); owners.push(meta.ownerIdx ?? -1); }
+  }
+  const china = [];
+  for (const meta of CHINA_META) {
+    const pieces = clipRingSphere(meta, cx, cy, cz, ex, ey, ez, nx, ny, nz, minCosC);
+    for (const p of pieces) china.push(p);
+  }
+  return { polys, owners, china };
+}
+
 export function preparePolygonsForProjection(kind, projId, lon0, lat0, conicSign = 1) {
   const metas = kind === "china" ? CHINA_META : COUNTRIES_META;
   return clipMetasForProjection(metas, projId, lon0, lat0, conicSign);
