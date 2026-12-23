@@ -118,10 +118,14 @@ pub fn inverse(
     let t1 = cos_u2 * sin_lam
     let t2 = cos_u1 * sin_u2 - sin_u1 * cos_u2 * cos_lam
     sin_sig = @math.hypot(t1, t2)
-    if sin_sig < 1.0e-15 {
-      return { distance_m: 0.0, azi1_deg: 0.0, azi2_deg: 0.0, }
-    }
     cos_sig = sin_u1 * sin_u2 + cos_u1 * cos_u2 * cos_lam
+    if sin_sig < 1.0e-15 {
+      if cos_sig >= 0.0 {
+        return { distance_m: 0.0, azi1_deg: 0.0, azi2_deg: 0.0, }
+      } else {
+        return spherical_inverse_fallback(lon1, lat1, lon2, lat2, ellps)
+      }
+    }
     sig = @math.atan2(sin_sig, cos_sig)
     let sin_alpha = cos_u1 * cos_u2 * sin_lam / sin_sig
     cos_sq_alpha = 1.0 - sin_alpha * sin_alpha
