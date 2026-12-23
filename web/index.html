@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>moonproj — Pure MoonBit 3D Globe &amp; Geodesy Studio</title>
-  <link rel="stylesheet" href="./styles.css?v=20261224e" />
+  <link rel="stylesheet" href="./styles.css?v=20261224g" />
 </head>
 <body class="viewport-locked">
   <header class="topbar">
@@ -278,7 +278,7 @@
 
       <!-- Sub-Pane A: Geodesic vs Rhumb Route Planner -->
       <div class="rt-pane active" id="rt-pane-route">
-      <div class="card">
+      <div class="card route-card">
         <h2 class="card-title">
           <span>椭球测地线 (Geodesic) vs 恒向线 (Rhumb Line) 全球自由航线规划</span>
           <div class="btn-row">
@@ -286,12 +286,7 @@
             <button class="btn route-preset" data-r="bj-lon">北京 → 伦敦</button>
             <button class="btn route-preset" data-r="sh-la">上海 → 洛杉矶</button>
             <button class="btn route-preset" data-r="syd-scl">悉尼 → 圣地亚哥</button>
-            <select id="routeMapProj" style="width:auto;">
-              <option value="webmerc">WebMercator (恒向线呈直线!)</option>
-              <option value="eqearth">Equal Earth (全球等面积)</option>
-              <option value="laea_north">北极 LAEA (跨极地最短弧线!)</option>
-              <option value="gnom_mid">中点 Gnomonic (大圆测地线变绝对直线!)</option>
-            </select>
+            <select id="routeMapProj" style="width:auto;max-width:290px;" title="在 21 种地图投影与航线专属视角间自由切换"></select>
           </div>
         </h2>
 
@@ -309,9 +304,10 @@
           </div>
         </div>
 
-        <div class="canvas-wrap">
-          <canvas id="routeCanvas" height="400"></canvas>
+        <div class="canvas-wrap route-canvas-wrap" id="routeCanvasWrap">
+          <canvas id="routeCanvas"></canvas>
           <div class="canvas-hud" style="right:12px;">
+            <span class="hud-chip" id="routeProjHud">webmerc</span>
             <span class="hud-chip" style="color:#38bdf8">━━ 椭球最短测地航线 (Vincenty)</span>
             <span class="hud-chip" style="color:#f59e0b">╌╌ 等方位恒向线 (Rhumb)</span>
             <span class="hud-chip" id="routeClickHint">🖱️ 点击地图可直接点选 [起点 A]</span>
@@ -779,6 +775,6 @@
     </section>
   </main>
 
-  <script type="module" src="./app.js?v=20261224e"></script>
+  <script type="module" src="./app.js?v=20261224g"></script>
 </body>
 </html>

@@ -150,19 +150,27 @@ try {
 
 // ==================== TAB & WORKBENCH SUB-TAB NAVIGATION ====================
 let activeTab = "globe";
+let activeRtSubtab = "route";
 let benchHasRun = false;
+
+function syncViewportLock() {
+  const shouldLock = activeTab === "globe" || activeTab === "studio" || (activeTab === "routes" && activeRtSubtab === "route");
+  document.body.classList.toggle("viewport-locked", shouldLock);
+}
 
 function switchTab(target) {
   activeTab = target;
-  document.body.classList.toggle("viewport-locked", target === "globe" || target === "studio");
+  syncViewportLock();
   document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${target}`));
   if (target === "globe") requestAnimationFrame(() => requestHeroRender());
   if (target === "studio") requestAnimationFrame(() => scheduleStudioRender());
   if (target === "routes") {
-    renderRoute();
-    runVectorConvert();
-    runGeoJson();
+    requestAnimationFrame(() => {
+      if (activeRtSubtab === "route") renderRoute();
+      else if (activeRtSubtab === "vector") runVectorConvert();
+      else runGeoJson();
+    });
   }
   if (target === "bench" && !benchHasRun) {
     benchHasRun = true;
@@ -184,6 +192,8 @@ document.querySelectorAll(".subtab-btn[data-wb]").forEach((btn) => {
 });
 
 function switchRtSubtab(pane) {
+  activeRtSubtab = pane;
+  syncViewportLock();
   document.querySelectorAll(".subtab-btn[data-rt]").forEach((b) => b.classList.toggle("active", b.dataset.rt === pane));
   document.querySelectorAll(".rt-pane").forEach((p) => p.classList.toggle("active", p.id === `rt-pane-${pane}`));
   if (pane === "route") requestAnimationFrame(renderRoute);
@@ -1742,9 +1752,95 @@ document.querySelectorAll(".latts-preset").forEach((btn) => {
   btn.addEventListener("click", () => { studioState.latTs = Number(btn.dataset.ts); $("latTsSlider").value = studioState.latTs; scheduleStudioRender(); });
 });
 
-for (const id of ["chkGraticule", "chkTissot", "chkChina", "chkCities", "chkGeoCircle", "geoCircleRadius", "heatmapMode"]) {
+// ==================== REUSABLE KINETIC TRANSITION HELPERS ====================
+function pulseEl(el) {
+  if (!el) return;
+  el.classList.remove("val-pop");
+  void el.offsetWidth;
+  el.classList.add("val-pop");
+}
+
+function revealCanvas(canvas) {
+  if (!canvas) return;
+  canvas.classList.remove("canvas-reveal");
+  void canvas.offsetWidth;
+  canvas.classList.add("canvas-reveal");
+}
+
+const crossFadeRafs = new WeakMap();
+function crossFadeCanvas(canvas, renderNewFn, duration = 260) {
+  if (!canvas || canvas.width < 2 || canvas.height < 2) {
+    renderNewFn();
+    return;
+  }
+  const prevRaf = crossFadeRafs.get(canvas);
+  if (prevRaf) cancelAnimationFrame(prevRaf);
+
+  const snapFrom = document.createElement("canvas");
+  snapFrom.width = canvas.width;
+  snapFrom.height = canvas.height;
+  snapFrom.getContext("2d").drawImage(canvas, 0, 0);
+
+  renderNewFn();
+
+  const snapTo = document.createElement("canvas");
+  snapTo.width = canvas.width;
+  snapTo.height = canvas.height;
+  snapTo.getContext("2d").drawImage(canvas, 0, 0);
+
+  const ctx = canvas.getContext("2d");
+  const t0 = performance.now();
+  const step = (now) => {
+    const u = Math.min(1, (now - t0) / duration);
+    const e = 1 - Math.pow(1 - u, 3);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.globalAlpha = 1 - e;
+    ctx.drawImage(snapFrom, 0, 0);
+    ctx.globalAlpha = e;
+    const sc = 0.975 + 0.025 * e;
+    const ox = (canvas.width * (1 - sc)) * 0.5;
+    const oy = (canvas.height * (1 - sc)) * 0.5;
+    ctx.drawImage(snapTo, ox, oy, canvas.width * sc, canvas.height * sc);
+    ctx.restore();
+    if (u < 1) {
+      crossFadeRafs.set(canvas, requestAnimationFrame(step));
+    } else {
+      crossFadeRafs.delete(canvas);
+      renderNewFn();
+    }
+  };
+  crossFadeRafs.set(canvas, requestAnimationFrame(step));
+}
+
+function animateTextNumber(el, fromVal, toVal, formatter, duration = 560) {
+  if (!el) return;
+  if (!Number.isFinite(fromVal) || !Number.isFinite(toVal) || Math.abs(toVal - fromVal) < 1e-6) {
+    el.textContent = formatter(toVal);
+    pulseEl(el);
+    return;
+  }
+  const t0 = performance.now();
+  const tick = (now) => {
+    const u = Math.min(1, (now - t0) / duration);
+    const e = 1 - Math.pow(1 - u, 3);
+    el.textContent = formatter(fromVal + (toVal - fromVal) * e);
+    if (u < 1) requestAnimationFrame(tick);
+    else {
+      el.textContent = formatter(toVal);
+      pulseEl(el);
+    }
+  };
+  requestAnimationFrame(tick);
+}
+
+for (const id of ["chkGraticule", "chkTissot", "chkChina", "chkCities", "chkGeoCircle", "geoCircleRadius"]) {
   $(id).addEventListener("change", scheduleStudioRender);
 }
+$("heatmapMode").addEventListener("change", () => {
+  crossFadeCanvas($("mapCanvas"), renderStudio, 260);
+});
 
 let dragging = false, dragMoved = false, dragForcePan = false, lastMx = 0, lastMy = 0;
 
@@ -1779,12 +1875,50 @@ function setTheme(t) {
   $("compareCanvasWrap").classList.toggle("theme-light", t === "light");
   const dot = $("legendChinaDot");
   if (dot) dot.style.background = t === "light" ? "#d97706" : "#38bdf8";
-  scheduleStudioRender();
+  crossFadeCanvas($("mapCanvas"), renderStudio, 260);
 }
 $("themeDark").addEventListener("click", () => setTheme("dark"));
 $("themeLight").addEventListener("click", () => setTheme("light"));
 
+let studioTweenRaf = null;
+function animateStudioTo(target, duration = 420) {
+  if (studioTweenRaf) cancelAnimationFrame(studioTweenRaf);
+  cancelProjectionMorph();
+  studioState.vx = 0;
+  studioState.vy = 0;
+  const sLon = studioState.lon0, sLat = studioState.lat0;
+  const sZoom = studioState.zoom, sPanX = studioState.panX, sPanY = studioState.panY;
+  const dLon = target.lon0 !== undefined ? wrapLon180(target.lon0 - sLon) : 0;
+  const dLat = target.lat0 !== undefined ? target.lat0 - sLat : 0;
+  const dZoom = target.zoom !== undefined ? target.zoom - sZoom : 0;
+  const dPanX = target.panX !== undefined ? target.panX - sPanX : 0;
+  const dPanY = target.panY !== undefined ? target.panY - sPanY : 0;
+  const t0 = performance.now();
+  const step = (now) => {
+    const u = Math.min(1, (now - t0) / duration);
+    const e = easeInOutCubic(u);
+    if (target.lon0 !== undefined) {
+      studioState.lon0 = wrapLon180(sLon + dLon * e);
+      $("lon0Slider").value = studioState.lon0.toFixed(1);
+      $("lon0Val").textContent = `${studioState.lon0.toFixed(1)}°`;
+    }
+    if (target.lat0 !== undefined) {
+      studioState.lat0 = Math.max(-89.5, Math.min(89.5, sLat + dLat * e));
+      $("lat0Slider").value = studioState.lat0.toFixed(1);
+      $("lat0Val").textContent = `${studioState.lat0.toFixed(1)}°`;
+    }
+    if (target.zoom !== undefined) studioState.zoom = sZoom + dZoom * e;
+    if (target.panX !== undefined) studioState.panX = sPanX + dPanX * e;
+    if (target.panY !== undefined) studioState.panY = sPanY + dPanY * e;
+    renderStudio();
+    if (u < 1) studioTweenRaf = requestAnimationFrame(step);
+    else studioTweenRaf = null;
+  };
+  studioTweenRaf = requestAnimationFrame(step);
+}
+
 function zoomAtScreenPoint(nextZoomRaw, anchorSx, anchorSy) {
+  if (studioTweenRaf) { cancelAnimationFrame(studioTweenRaf); studioTweenRaf = null; }
   const nextZoom = Math.max(0.7, Math.min(8.0, nextZoomRaw));
   const ratio = nextZoom / studioState.zoom;
   if (studioState.lastViewport && anchorSx !== undefined && anchorSy !== undefined) {
@@ -1799,16 +1933,20 @@ function zoomAtScreenPoint(nextZoomRaw, anchorSx, anchorSy) {
   scheduleStudioRender();
 }
 
-$("btnZoomIn").addEventListener("click", () => zoomAtScreenPoint(studioState.zoom * 1.28));
-$("btnZoomOut").addEventListener("click", () => zoomAtScreenPoint(studioState.zoom / 1.28));
-$("btnZoomReset").addEventListener("click", () => { studioState.zoom = 1.0; studioState.panX = 0; studioState.panY = 0; scheduleStudioRender(); });
+$("btnZoomIn").addEventListener("click", () => {
+  const nextZ = Math.min(8.0, studioState.zoom * 1.32);
+  const ratio = nextZ / studioState.zoom;
+  animateStudioTo({ zoom: nextZ, panX: studioState.panX * ratio, panY: studioState.panY * ratio }, 240);
+});
+$("btnZoomOut").addEventListener("click", () => {
+  const nextZ = Math.max(0.7, studioState.zoom / 1.32);
+  const ratio = nextZ / studioState.zoom;
+  animateStudioTo({ zoom: nextZ, panX: studioState.panX * ratio, panY: studioState.panY * ratio }, 240);
+});
+$("btnZoomReset").addEventListener("click", () => animateStudioTo({ zoom: 1.0, panX: 0, panY: 0 }, 300));
 
 function setView(lo, la) {
-  studioState.vx = 0; studioState.vy = 0;
-  studioState.lon0 = lo; studioState.lat0 = la; studioState.panX = 0; studioState.panY = 0;
-  $("lon0Slider").value = lo; $("lat0Slider").value = la;
-  $("lon0Val").textContent = `${lo.toFixed(1)}°`; $("lat0Val").textContent = `${la.toFixed(1)}°`;
-  scheduleStudioRender();
+  animateStudioTo({ lon0: lo, lat0: la, panX: 0, panY: 0 }, 460);
 }
 $("viewChina").addEventListener("click", () => setView(105, 32));
 $("viewWorld").addEventListener("click", () => setView(0, 0));
@@ -2365,10 +2503,59 @@ $("btnRouteSwap").addEventListener("click", () => {
   renderRoute();
 });
 
-function splitAntimeridian(pts) {
-  const segs = []; let cur = [];
+// Populate Route Map Projection selector with smart route views + ALL 21 MoonBit projections!
+(() => {
+  const sel = $("routeMapProj");
+  if (!sel) return;
+  const smartGroup = document.createElement("optgroup");
+  smartGroup.label = "✈️ 航线专属推荐视角";
+  const smartOpts = [
+    ["webmerc", "WebMercator（恒向线呈绝对直线!）"],
+    ["ortho_mid", "3D 地球仪 Ortho（航线中点居中!）"],
+    ["gnom_mid", "中点心射 Gnomonic（大圆测地线呈直线!）"],
+    ["laea_north", "北极 LAEA（跨北极最短弧线!）"],
+    ["laea_south", "南极 LAEA（跨南极最短弧线!）"],
+    ["aeqd_a", "起点等距方位 AEQD（以起点 A 为圆心）"],
+  ];
+  for (const [val, text] of smartOpts) {
+    const o = document.createElement("option");
+    o.value = val;
+    o.textContent = text;
+    smartGroup.appendChild(o);
+  }
+  sel.appendChild(smartGroup);
+
+  const groups = new Map();
+  for (const p of PROJECTION_CATALOG) {
+    if (!groups.has(p.group)) groups.set(p.group, []);
+    groups.get(p.group).push(p);
+  }
+  for (const [gName, items] of groups.entries()) {
+    const og = document.createElement("optgroup");
+    og.label = `🗺️ ${gName}`;
+    for (const item of items) {
+      const o = document.createElement("option");
+      o.value = `cat:${item.id}`;
+      o.textContent = item.name;
+      og.appendChild(o);
+    }
+    sel.appendChild(og);
+  }
+  sel.value = "webmerc";
+})();
+
+function splitAtSeam(pts, lon0) {
+  const segs = [];
+  let cur = [];
   for (let i = 0; i < pts.length; i++) {
-    if (cur.length > 0 && Math.abs(pts[i][0] - pts[i - 1][0]) > 180) { segs.push(cur); cur = []; }
+    const dCur = wrapLon180(pts[i][0] - lon0);
+    if (cur.length > 0) {
+      const dPrev = wrapLon180(pts[i - 1][0] - lon0);
+      if (Math.abs(dCur - dPrev) > 170) {
+        segs.push(cur);
+        cur = [];
+      }
+    }
     cur.push(pts[i]);
   }
   if (cur.length > 0) segs.push(cur);
@@ -2379,7 +2566,7 @@ function renderRoute() {
   const lonA = Number($("routeLonA").value), latA = Number($("routeLatA").value);
   const lonB = Number($("routeLonB").value), latB = Number($("routeLatB").value);
   if (![lonA, latA, lonB, latB].every(Number.isFinite)) return;
-  const routeRes = parseRes(moonproj.geodesic_route_json(lonA, latA, lonB, latB, 80));
+  const routeRes = parseRes(moonproj.geodesic_route_json(lonA, latA, lonB, latB, 96));
   if (!routeRes.ok) return;
 
   $("rGeoKm").textContent = `${routeRes.geodesic_km.toFixed(2)} km`;
@@ -2390,43 +2577,105 @@ function renderRoute() {
 
   const projMode = $("routeMapProj").value;
   const midPt = routeRes.geodesic_path[Math.floor(routeRes.geodesic_path.length / 2)] || [0, 30];
-  let mapSpec, routeProjId, routeLon0 = 0, routeLat0 = 0;
-  if (projMode === "laea_north") { routeProjId = "laea"; routeLat0 = 90; mapSpec = "+proj=laea +lat_0=90 +lon_0=0 +datum=WGS84 +units=m"; }
-  else if (projMode === "gnom_mid") { routeProjId = "gnom"; routeLon0 = Math.round(midPt[0]); routeLat0 = Math.round(midPt[1]); mapSpec = `+proj=gnom +lat_0=${routeLat0} +lon_0=${routeLon0} +datum=WGS84 +units=m`; }
-  else if (projMode === "eqearth") { routeProjId = "eqearth"; mapSpec = "+proj=eqearth +lon_0=0 +datum=WGS84 +units=m"; }
-  else { routeProjId = "webmerc"; mapSpec = "+proj=merc +a=6378137 +b=6378137 +nadgrids=@null +units=m"; }
+  const midLon = Number(midPt[0].toFixed(1));
+  const midLat = Number(midPt[1].toFixed(1));
+  const conicSign = midLat >= 0 ? 1 : -1;
+  const conicL1 = conicSign >= 0 ? 20 : -18;
+  const conicL2 = conicSign >= 0 ? 52 : -45;
+
+  let routeProjId = "webmerc", routeLon0 = 0, routeLat0 = 0, mapSpec = "", itemObj = null;
+  if (projMode === "webmerc") {
+    routeProjId = "webmerc"; routeLon0 = 0;
+    mapSpec = "+proj=merc +a=6378137 +b=6378137 +nadgrids=@null +units=m";
+  } else if (projMode === "ortho_mid") {
+    routeProjId = "ortho"; routeLon0 = midLon; routeLat0 = midLat;
+    mapSpec = `+proj=ortho +lat_0=${routeLat0} +lon_0=${routeLon0} +datum=WGS84 +units=m`;
+  } else if (projMode === "gnom_mid") {
+    routeProjId = "gnom"; routeLon0 = midLon; routeLat0 = midLat;
+    mapSpec = `+proj=gnom +lat_0=${routeLat0} +lon_0=${routeLon0} +datum=WGS84 +units=m`;
+  } else if (projMode === "laea_north") {
+    routeProjId = "laea"; routeLon0 = 0; routeLat0 = 90;
+    mapSpec = "+proj=laea +lat_0=90 +lon_0=0 +datum=WGS84 +units=m";
+  } else if (projMode === "laea_south") {
+    routeProjId = "laea"; routeLon0 = 0; routeLat0 = -90;
+    mapSpec = "+proj=laea +lat_0=-90 +lon_0=0 +datum=WGS84 +units=m";
+  } else if (projMode === "aeqd_a") {
+    routeProjId = "aeqd"; routeLon0 = Number(lonA.toFixed(1)); routeLat0 = Number(latA.toFixed(1));
+    mapSpec = `+proj=aeqd +lat_0=${routeLat0} +lon_0=${routeLon0} +datum=WGS84 +units=m`;
+  } else if (projMode.startsWith("cat:")) {
+    routeProjId = projMode.slice(4);
+    itemObj = PROJECTION_CATALOG.find((p) => p.id === routeProjId) || PROJECTION_CATALOG[0];
+    routeLon0 = routeProjId === "webmerc" ? 0 : midLon;
+    routeLat0 = itemObj.hasLat0 ? midLat : 0;
+    mapSpec = itemObj.build({
+      lon0: routeLon0,
+      lat0: routeLat0,
+      lat1: conicL1,
+      lat2: conicL2,
+      latTs: 30,
+    });
+  } else {
+    routeProjId = "eqearth"; routeLon0 = midLon;
+    mapSpec = `+proj=eqearth +lon_0=${routeLon0} +datum=WGS84 +units=m`;
+  }
+  if (!itemObj) itemObj = PROJECTION_CATALOG.find((p) => p.id === routeProjId) || { id: routeProjId, globalFrame: "none" };
+  if ($("routeProjHud")) $("routeProjHud").textContent = `${routeProjId} · lon_0=${routeLon0.toFixed(1)}°${itemObj.hasLat0 ? ` lat_0=${routeLat0.toFixed(1)}°` : ""}`;
 
   const canvas = $("routeCanvas");
-  const { ctx, w, h } = setupCanvas(canvas, 400);
-  const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, 20, w * 0.5, h * 0.5, w * 0.65);
+  const { ctx, w, h } = setupCanvas(canvas, null);
+  const bg = ctx.createRadialGradient(w * 0.5, h * 0.48, 24, w * 0.5, h * 0.5, Math.max(w, h) * 0.7);
   bg.addColorStop(0, "#0f2342"); bg.addColorStop(1, "#050b16");
   ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
 
-  const countryFlat = projectPolysFlat(mapSpec, preparePolygonsForProjection("countries", routeProjId, routeLon0, routeLat0, 1));
-  const gratFlat = projectPreFlat(mapSpec, GRAT_REG_FLAT);
-  const isAz = routeProjId === "laea" || routeProjId === "gnom";
-  const geoFlat = projectPolysFlat(mapSpec, isAz ? [routeRes.geodesic_path] : splitAntimeridian(routeRes.geodesic_path));
-  const rhumbFlat = projectPolysFlat(mapSpec, isAz ? [routeRes.rhumb_path] : splitAntimeridian(routeRes.rhumb_path));
+  const countryFlat = projectPolysFlat(mapSpec, preparePolygonsForProjection("countries", routeProjId, routeLon0, routeLat0, conicSign));
+  const isAz = routeProjId === "ortho" || routeProjId === "laea" || routeProjId === "aeqd" || routeProjId === "stere" || routeProjId === "gnom";
+  const geoFlat = projectPolysFlat(mapSpec, isAz ? [routeRes.geodesic_path] : splitAtSeam(routeRes.geodesic_path, routeLon0));
+  const rhumbFlat = projectPolysFlat(mapSpec, isAz ? [routeRes.rhumb_path] : splitAtSeam(routeRes.rhumb_path, routeLon0));
 
-  const bounds = getAnalyticalBounds({ id: routeProjId }, mapSpec, routeLon0, 1, moonproj.project_flat_coords);
+  const bounds = getAnalyticalBounds(itemObj, mapSpec, routeLon0, conicSign, moonproj.project_flat_coords);
   const [minX, minY, maxX, maxY] = bounds;
-  const padX = 20, padTop = 44, padBottom = 18;
-  const scale = Math.min((w - padX * 2) / (maxX - minX), (h - padTop - padBottom) / (maxY - minY));
+  const padX = 16, padTop = 44, padBottom = 14;
+  const scale = Math.min((w - padX * 2) / Math.max(maxX - minX, 1), (h - padTop - padBottom) / Math.max(maxY - minY, 1));
   const midX = 0.5 * (minX + maxX), midY = 0.5 * (minY + maxY);
   const cx = w * 0.5, cy = padTop + (h - padTop - padBottom) * 0.5;
   const toScreen = (x, y) => [cx + (x - midX) * scale, cy - (y - midY) * scale];
   const fromScreen = (sx, sy) => [midX + (sx - cx) / scale, midY - (sy - cy) / scale];
   lastRouteViewport = { toScreen, fromScreen, spec: mapSpec };
-  const maxJump = (maxX - minX) * scale * 0.38;
+  const maxJump = Math.max(maxX - minX, 1) * scale * 0.36;
 
-  if (!isAz) {
-    drawFlatPolygons(ctx, projectPolysFlat(mapSpec, buildOceanOutline(0, routeProjId === "webmerc" ? 84.5 : 89.5)), toScreen, "rgba(56,189,248,0.45)", "rgba(10, 28, 54, 0.85)", 1.3, w * 2);
+  // Ocean sphere / global frame backdrop
+  if (routeProjId === "ortho") {
+    const Rpx = 6378137.0 * scale;
+    const oGrad = ctx.createRadialGradient(cx - Rpx * 0.28, cy - Rpx * 0.28, Rpx * 0.06, cx, cy, Rpx * 1.04);
+    oGrad.addColorStop(0, "#1d4f82"); oGrad.addColorStop(0.68, "#0d284b"); oGrad.addColorStop(1, "#06152c");
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, Math.PI * 2);
+    ctx.fillStyle = oGrad; ctx.fill();
+    ctx.lineWidth = 1.8; ctx.strokeStyle = "rgba(56,189,248,0.55)";
+    ctx.shadowColor = "rgba(56,189,248,0.35)"; ctx.shadowBlur = 20; ctx.stroke();
+    ctx.restore();
+  } else if (itemObj.globalFrame === "outline" || itemObj.globalFrame === "merc") {
+    const oMaxLat = itemObj.globalFrame === "merc" ? 84.5 : 89.5;
+    drawFlatPolygons(ctx, projectPolysFlat(mapSpec, buildOceanOutline(routeLon0, oMaxLat)), toScreen, "rgba(56,189,248,0.45)", "rgba(10, 28, 54, 0.85)", 1.3, w * 2);
   }
-  drawFlatLines(ctx, gratFlat, toScreen, "rgba(148,163,184, 0.14)", 0.8, maxJump);
-  drawFlatPolygons(ctx, countryFlat, toScreen, "rgba(165,208,245,0.42)", "rgba(42,82,122,0.85)", 0.75, maxJump);
 
-  ctx.save(); ctx.setLineDash([7, 5]); drawFlatLines(ctx, rhumbFlat, toScreen, "#f59e0b", 2.5, maxJump); ctx.restore();
-  ctx.save(); ctx.shadowColor = "rgba(56,189,248,0.65)"; ctx.shadowBlur = 8; drawFlatLines(ctx, geoFlat, toScreen, "#38bdf8", 3.0, maxJump); ctx.restore();
+  // Graticules (strip-safe for tmerc/cass)
+  if (routeProjId === "tmerc" || routeProjId === "cass") {
+    const stripGrat = [];
+    for (let off = -60; off <= 60; off += 15) {
+      const lo = wrapLon180(routeLon0 + off);
+      const ln = [];
+      for (let la = -84; la <= 84; la += 6) ln.push([lo, la]);
+      stripGrat.push(ln);
+    }
+    drawFlatLines(ctx, projectPolysFlat(mapSpec, stripGrat), toScreen, "rgba(148,163,184, 0.14)", 0.8, maxJump);
+  } else {
+    drawFlatLines(ctx, projectPreFlat(mapSpec, GRAT_REG_FLAT), toScreen, "rgba(148,163,184, 0.14)", 0.8, maxJump);
+  }
+  drawFlatPolygons(ctx, countryFlat, toScreen, "rgba(165,208,245,0.42)", "rgba(42,82,122,0.85)", 0.78, maxJump);
+
+  ctx.save(); ctx.setLineDash([7, 5]); drawFlatLines(ctx, rhumbFlat, toScreen, "#f59e0b", 2.6, maxJump); ctx.restore();
+  ctx.save(); ctx.shadowColor = "rgba(56,189,248,0.65)"; ctx.shadowBlur = 8; drawFlatLines(ctx, geoFlat, toScreen, "#38bdf8", 3.1, maxJump); ctx.restore();
 
   for (const [lon, lat, lbl] of [[lonA, latA, routeLabelA], [lonB, latB, routeLabelB]]) {
     const p = moonproj.project_flat_coords(mapSpec, [lon, lat]);
@@ -2458,22 +2707,56 @@ function renderRoute() {
   }
 }
 
+let routeFlyRaf = null;
+function animateRouteTo(tLonA, tLatA, tLonB, tLatB, duration = 420) {
+  if (routeFlyRaf) cancelAnimationFrame(routeFlyRaf);
+  const sLonA = Number($("routeLonA").value), sLatA = Number($("routeLatA").value);
+  const sLonB = Number($("routeLonB").value), sLatB = Number($("routeLatB").value);
+  if (![sLonA, sLatA, sLonB, sLatB].every(Number.isFinite)) {
+    $("routeLonA").value = tLonA; $("routeLatA").value = tLatA;
+    $("routeLonB").value = tLonB; $("routeLatB").value = tLatB;
+    renderRoute();
+    return;
+  }
+  const dLonA = wrapLon180(tLonA - sLonA), dLatA = tLatA - sLatA;
+  const dLonB = wrapLon180(tLonB - sLonB), dLatB = tLatB - sLatB;
+  const t0 = performance.now();
+  const step = (now) => {
+    const u = Math.min(1, (now - t0) / duration);
+    const e = easeInOutCubic(u);
+    $("routeLonA").value = wrapLon180(sLonA + dLonA * e).toFixed(4);
+    $("routeLatA").value = (sLatA + dLatA * e).toFixed(4);
+    $("routeLonB").value = wrapLon180(sLonB + dLonB * e).toFixed(4);
+    $("routeLatB").value = (sLatB + dLatB * e).toFixed(4);
+    renderRoute();
+    if (u < 1) {
+      routeFlyRaf = requestAnimationFrame(step);
+    } else {
+      routeFlyRaf = null;
+      $("routeLonA").value = tLonA; $("routeLatA").value = tLatA;
+      $("routeLonB").value = tLonB; $("routeLatB").value = tLatB;
+      renderRoute();
+      pulseEl($("rGeoKm")); pulseEl($("rSavedKm"));
+    }
+  };
+  routeFlyRaf = requestAnimationFrame(step);
+}
+
 $("routeProgSlider").addEventListener("input", renderRoute);
-$("routeMapProj").addEventListener("change", renderRoute);
+$("routeMapProj").addEventListener("change", () => crossFadeCanvas($("routeCanvas"), renderRoute, 280));
 document.querySelectorAll(".route-preset").forEach((btn) => {
   btn.addEventListener("click", () => {
     const p = ROUTE_PRESETS[btn.dataset.r];
     if (p.idxA !== undefined) {
       $("routeCityA").value = String(p.idxA); $("routeCityB").value = String(p.idxB);
       const ca = MAJOR_CITIES[p.idxA], cb = MAJOR_CITIES[p.idxB];
-      $("routeLonA").value = ca.lon; $("routeLatA").value = ca.lat; routeLabelA = ca.name;
-      $("routeLonB").value = cb.lon; $("routeLatB").value = cb.lat; routeLabelB = cb.name;
+      routeLabelA = ca.name; routeLabelB = cb.name;
+      animateRouteTo(ca.lon, ca.lat, cb.lon, cb.lat, 440);
     } else {
       $("routeCityA").value = "custom"; $("routeCityB").value = "custom";
-      $("routeLonA").value = p.a[0]; $("routeLatA").value = p.a[1]; routeLabelA = p.a[2];
-      $("routeLonB").value = p.b[0]; $("routeLatB").value = p.b[1]; routeLabelB = p.b[2];
+      routeLabelA = p.a[2]; routeLabelB = p.b[2];
+      animateRouteTo(p.a[0], p.a[1], p.b[0], p.b[1], 440);
     }
-    renderRoute();
   });
 });
 
@@ -2534,7 +2817,7 @@ function runGeoJson() {
   extractGeoJsonDrawables(res.geojson, polygons, openLines, points);
   const bounds = res.bbox || computeBoundsNested([polygons.concat(openLines, points.map((p) => [p]))]);
   const canvas = $("geojsonCanvas");
-  const { ctx, w, h } = setupCanvas(canvas, 245);
+  const { ctx, w, h } = setupCanvas(canvas, Math.max(320, Math.round(window.innerHeight * 0.36)));
   ctx.clearRect(0, 0, w, h);
 
   const [minX, minY, maxX, maxY] = bounds;
@@ -2546,6 +2829,8 @@ function runGeoJson() {
   for (const pt of points) { const [sx, sy] = toScreen(pt[0], pt[1]); ctx.beginPath(); ctx.arc(sx, sy, 5, 0, Math.PI * 2); ctx.fillStyle = "#f59e0b"; ctx.fill(); }
   let vtx = points.length; polygons.forEach((l) => (vtx += l.length)); openLines.forEach((l) => (vtx += l.length));
   $("gjHudInfo").textContent = `已投影 ${vtx} 个顶点 · BBox: [${bounds.map((n) => Math.round(n)).join(", ")}]`;
+  revealCanvas(canvas);
+  pulseEl($("gjAreaErr"));
 }
 $("btnGjRun").addEventListener("click", runGeoJson);
 $("btnGjDownload").addEventListener("click", () => {
@@ -2666,7 +2951,7 @@ function updateVecFieldsVisibility() {
 
 function drawVectorPreview(wgsGeoJson, ghostGeoJson) {
   const canvas = $("vecCanvas");
-  const { ctx, w, h } = setupCanvas(canvas, 320);
+  const { ctx, w, h } = setupCanvas(canvas, Math.max(380, Math.round(window.innerHeight * 0.42)));
   const bg = ctx.createRadialGradient(w * 0.5, h * 0.45, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
   bg.addColorStop(0, "#0e2242");
   bg.addColorStop(1, "#040a16");
@@ -2914,6 +3199,8 @@ function runVectorConvert() {
   }
 
   drawVectorPreview(res.wgs84_geojson, ghostGeo);
+  revealCanvas($("vecCanvas"));
+  pulseEl($("vLenArea"));
 }
 
 function loadVectorSample(key) {
@@ -3042,29 +3329,82 @@ async function ensureWasmBackend() {
   return wasmLoadPromise;
 }
 
+const BENCH_CASES = [
+  { id: 0, label: "WebMercator 球面圆柱 (EPSG:3857)" },
+  { id: 7, label: "3D Orthographic 太空地球仪 (+proj=ortho)" },
+  { id: 2, label: "Robinson 折衷伪圆柱 (+proj=robin)" },
+  { id: 1, label: "Equal Earth 现代椭球等面积 (EPSG:8857)" },
+  { id: 4, label: "CONUS Albers 双标准纬线圆锥 (EPSG:5070)" },
+  { id: 3, label: "Europe LAEA 等面积方位 (EPSG:3035)" },
+  { id: 5, label: "Karney 六阶级数 UTM 50N (EPSG:32650)" },
+  { id: 6, label: "CGCS2000 3° 高斯-克吕格 (EPSG:4527)" },
+];
+
+let benchDomReady = false;
+let benchRunSeq = 0;
+let prevBenchSnapshot = null; // Map<caseId, { wasmPct, jsPct, wasmPts, jsPts }>
+let prevBenchSummary = { peakWasm: 0, peakJs: 0, totalWasm: 0, totalJs: 0 };
+
+function ensureBenchDom(hasWasm) {
+  if (benchDomReady) return;
+  benchDomReady = true;
+  $("benchBars").innerHTML = BENCH_CASES.map((c) => `
+    <div class="bench-row" id="brow-${c.id}">
+      <div class="bench-head">
+        <span><strong>${c.label}</strong></span>
+        <div class="bench-head-right">
+          <span class="bench-delta" id="bdelta-${c.id}" style="display:none;"></span>
+          <span class="bench-speedup wasm-win" id="bbadge-${c.id}">${hasWasm ? "准备就绪…" : "JS ESM"}</span>
+        </div>
+      </div>
+      <div class="bench-pair">
+        ${hasWasm ? `
+        <div class="bench-track-line">
+          <span class="bench-tag wasm">Wasm-GC</span>
+          <div class="bench-track">
+            <div class="bench-fill wasm" id="bfill-w-${c.id}" style="width:0%"></div>
+            <div class="bench-prev-marker" id="bprev-w-${c.id}" style="left:0%"></div>
+            <span class="bench-out-label" id="bout-w-${c.id}" style="left:8px;opacity:0"></span>
+          </div>
+          <span class="bench-stat-right" id="bstat-w-${c.id}">--</span>
+        </div>` : ""}
+        <div class="bench-track-line">
+          <span class="bench-tag js">JS ESM</span>
+          <div class="bench-track">
+            <div class="bench-fill" id="bfill-j-${c.id}" style="width:0%"></div>
+            <div class="bench-prev-marker" id="bprev-j-${c.id}" style="left:0%"></div>
+            <span class="bench-out-label" id="bout-j-${c.id}" style="left:8px;opacity:0"></span>
+          </div>
+          <span class="bench-stat-right" id="bstat-j-${c.id}">--</span>
+        </div>
+      </div>
+    </div>`).join("");
+}
+
+function nextFrame() {
+  return new Promise((resolve) => requestAnimationFrame(resolve));
+}
+
 async function runBrowserBenchmark() {
+  const myRun = ++benchRunSeq;
   const N = Number($("benchCount").value);
   const btn = $("btnRunBench");
   if (btn) { btn.disabled = true; btn.textContent = "⏳ 正在双后端实测…"; }
 
   const wb = await ensureWasmBackend();
   const hasWasm = !!(wb && wb.exports && typeof wb.exports.benchmark_case === "function");
-
-  const cases = [
-    { id: 0, label: "WebMercator 球面圆柱 (EPSG:3857)" },
-    { id: 7, label: "3D Orthographic 太空地球仪 (+proj=ortho)" },
-    { id: 2, label: "Robinson 折衷伪圆柱 (+proj=robin)" },
-    { id: 1, label: "Equal Earth 现代椭球等面积 (EPSG:8857)" },
-    { id: 4, label: "CONUS Albers 双标准纬线圆锥 (EPSG:5070)" },
-    { id: 3, label: "Europe LAEA 等面积方位 (EPSG:3035)" },
-    { id: 5, label: "Karney 六阶级数 UTM 50N (EPSG:32650)" },
-    { id: 6, label: "CGCS2000 3° 高斯-克吕格 (EPSG:4527)" },
-  ];
+  ensureBenchDom(hasWasm);
 
   const results = [];
   let totalJsMs = 0, totalWasmMs = 0, exactMatches = 0;
 
-  for (const c of cases) {
+  for (let i = 0; i < BENCH_CASES.length; i++) {
+    if (myRun !== benchRunSeq) return;
+    const c = BENCH_CASES[i];
+    const rowEl = $(`brow-${c.id}`);
+    if (rowEl) rowEl.classList.add("bench-racing");
+    await nextFrame();
+
     // Warmup both engines before timing
     moonproj.benchmark_case(c.id, 5000);
     if (hasWasm) wb.exports.benchmark_case(c.id, 5000);
@@ -3084,6 +3424,7 @@ async function runBrowserBenchmark() {
       if (bitExact) exactMatches++;
     }
 
+    if (rowEl) rowEl.classList.remove("bench-racing");
     results.push({
       ...c,
       jsMs,
@@ -3095,56 +3436,101 @@ async function runBrowserBenchmark() {
     });
   }
 
-  const maxPts = Math.max(...results.flatMap((r) => [r.jsPts, r.wasmPts || 0]));
-  $("benchBars").innerHTML = results.map((r) => {
-    const jsPct = Math.max(4, Math.round((r.jsPts / maxPts) * 100));
-    const jsLbl = `${(r.jsPts / 1e6).toFixed(2)}M pts/s`;
-    let wasmLine = "";
-    let badge = "";
-    if (r.wasmPts != null) {
-      const wPct = Math.max(4, Math.round((r.wasmPts / maxPts) * 100));
-      const wLbl = `${(r.wasmPts / 1e6).toFixed(2)}M pts/s`;
-      const wWins = r.speedup >= 1.0;
-      badge = `<span class="bench-speedup ${wWins ? "wasm-win" : "js-win"}">${wWins ? `Wasm-GC ${r.speedup.toFixed(2)}× 快` : `JS V8 ${(1 / r.speedup).toFixed(2)}× 快`}${r.bitExact ? " · Bit-Exact ✓" : ""}</span>`;
-      wasmLine = `
-        <div class="bench-track-line">
-          <span class="bench-tag wasm">Wasm-GC</span>
-          <div class="bench-track">
-            <div class="bench-fill wasm" style="width:${wPct}%">${wPct >= 18 ? wLbl : ""}</div>
-            ${wPct >= 18 ? "" : `<span class="bench-out-label" style="left:calc(${wPct}% + 8px)">${wLbl}</span>`}
-          </div>
-          <span class="bench-stat-right">${r.wasmMs.toFixed(2)} ms · <strong style="color:#c4b5fd">${(r.wasmPts / 1e6).toFixed(2)}M/s</strong></span>
-        </div>`;
-    }
-    return `
-      <div class="bench-row">
-        <div class="bench-head">
-          <span><strong>${r.label}</strong></span>
-          ${badge}
-        </div>
-        <div class="bench-pair">
-          ${wasmLine}
-          <div class="bench-track-line">
-            <span class="bench-tag js">JS ESM</span>
-            <div class="bench-track">
-              <div class="bench-fill" style="width:${jsPct}%">${jsPct >= 18 ? jsLbl : ""}</div>
-              ${jsPct >= 18 ? "" : `<span class="bench-out-label" style="left:calc(${jsPct}% + 8px)">${jsLbl}</span>`}
-            </div>
-            <span class="bench-stat-right">${r.jsMs.toFixed(2)} ms · <strong style="color:#7dd3fc">${(r.jsPts / 1e6).toFixed(2)}M/s</strong></span>
-          </div>
-        </div>
-      </div>`;
-  }).join("");
+  if (myRun !== benchRunSeq) return;
+
+  // Keep a smooth shared max scale so bars visibly stretch/shrink across consecutive runs!
+  const curMaxPts = Math.max(...results.flatMap((r) => [r.jsPts, r.wasmPts || 0]));
+  const prevSnap = prevBenchSnapshot;
+  const nextSnapshot = new Map();
+
+  // Staggered kinetic wave update across all 8 persistent rows
+  results.forEach((r, idx) => {
+    const jsPct = Math.max(4, Number(((r.jsPts / curMaxPts) * 100).toFixed(2)));
+    const wPct = r.wasmPts != null ? Math.max(4, Number(((r.wasmPts / curMaxPts) * 100).toFixed(2))) : null;
+    nextSnapshot.set(r.id, { wasmPct: wPct, jsPct, wasmPts: r.wasmPts, jsPts: r.jsPts });
+
+    setTimeout(() => {
+      if (myRun !== benchRunSeq) return;
+      const prev = prevSnap ? prevSnap.get(r.id) : null;
+      const rowEl = $(`brow-${r.id}`);
+      if (rowEl) {
+        rowEl.classList.remove("bench-flash");
+        void rowEl.offsetWidth;
+        rowEl.classList.add("bench-flash");
+      }
+
+      // Update JS bar smoothly in-place (preserves CSS width transition!)
+      const jFill = $(`bfill-j-${r.id}`), jOut = $(`bout-j-${r.id}`), jStat = $(`bstat-j-${r.id}`), jPrev = $(`bprev-j-${r.id}`);
+      const jsLbl = `${(r.jsPts / 1e6).toFixed(2)}M pts/s`;
+      if (jPrev && prev) {
+        jPrev.style.left = `${prev.jsPct}%`;
+        jPrev.style.opacity = "1";
+      }
+      if (jFill) {
+        jFill.style.width = `${jsPct}%`;
+        jFill.textContent = jsPct >= 18 ? jsLbl : "";
+      }
+      if (jOut) {
+        jOut.textContent = jsLbl;
+        jOut.style.left = `calc(${jsPct}% + 8px)`;
+        jOut.style.opacity = jsPct >= 18 ? "0" : "1";
+      }
+      if (jStat) jStat.innerHTML = `${r.jsMs.toFixed(2)} ms · <strong style="color:#7dd3fc">${(r.jsPts / 1e6).toFixed(2)}M/s</strong>`;
+
+      // Update Wasm-GC bar smoothly in-place
+      if (r.wasmPts != null) {
+        const wFill = $(`bfill-w-${r.id}`), wOut = $(`bout-w-${r.id}`), wStat = $(`bstat-w-${r.id}`), wPrev = $(`bprev-w-${r.id}`);
+        const wLbl = `${(r.wasmPts / 1e6).toFixed(2)}M pts/s`;
+        if (wPrev && prev && prev.wasmPct != null) {
+          wPrev.style.left = `${prev.wasmPct}%`;
+          wPrev.style.opacity = "1";
+        }
+        if (wFill) {
+          wFill.style.width = `${wPct}%`;
+          wFill.textContent = wPct >= 18 ? wLbl : "";
+        }
+        if (wOut) {
+          wOut.textContent = wLbl;
+          wOut.style.left = `calc(${wPct}% + 8px)`;
+          wOut.style.opacity = wPct >= 18 ? "0" : "1";
+        }
+        if (wStat) wStat.innerHTML = `${r.wasmMs.toFixed(2)} ms · <strong style="color:#c4b5fd">${(r.wasmPts / 1e6).toFixed(2)}M/s</strong>`;
+
+        const badge = $(`bbadge-${r.id}`);
+        if (badge) {
+          const wWins = r.speedup >= 1.0;
+          badge.className = `bench-speedup ${wWins ? "wasm-win" : "js-win"}`;
+          badge.textContent = `${wWins ? `Wasm-GC ${r.speedup.toFixed(2)}× 快` : `JS V8 ${(1 / r.speedup).toFixed(2)}× 快`}${r.bitExact ? " · Bit-Exact ✓" : ""}`;
+        }
+
+        // Run-over-run delta indicator (compare Wasm throughput against previous run)
+        const deltaEl = $(`bdelta-${r.id}`);
+        if (deltaEl && prev && prev.wasmPts) {
+          const dPct = ((r.wasmPts - prev.wasmPts) / prev.wasmPts) * 100;
+          deltaEl.style.display = "inline-block";
+          deltaEl.className = `bench-delta ${dPct >= 0 ? "up" : "down"}`;
+          deltaEl.textContent = `较上次 ${dPct >= 0 ? "+" : ""}${dPct.toFixed(1)}% ${dPct >= 0 ? "↑" : "↓"}`;
+        }
+      }
+    }, idx * 36);
+  });
+
+  prevBenchSnapshot = nextSnapshot;
 
   const maxWasmPts = hasWasm ? Math.max(...results.map((r) => r.wasmPts || 0)) : 0;
   const maxJsPts = Math.max(...results.map((r) => r.jsPts));
   const utmRow = results.find((r) => r.id === 5);
 
-  $("bTotalMs").textContent = hasWasm
-    ? `${totalWasmMs.toFixed(1)} / ${totalJsMs.toFixed(1)} ms (${(totalJsMs / totalWasmMs).toFixed(2)}×)`
-    : `${totalJsMs.toFixed(1)} ms (JS)`;
-  $("bPeakWasm").textContent = hasWasm ? `${(maxWasmPts / 1e6).toFixed(2)}M pts/s` : "不支持";
-  $("bPeakJs").textContent = `${(maxJsPts / 1e6).toFixed(2)}M pts/s`;
+  if (hasWasm) {
+    animateTextNumber($("bPeakWasm"), prevBenchSummary.peakWasm, maxWasmPts / 1e6, (v) => `${v.toFixed(2)}M pts/s`);
+    animateTextNumber($("bTotalMs"), prevBenchSummary.totalWasm, totalWasmMs, (v) => `${v.toFixed(1)} / ${totalJsMs.toFixed(1)} ms (${(totalJsMs / totalWasmMs).toFixed(2)}×)`);
+  } else {
+    $("bPeakWasm").textContent = "不支持";
+    $("bTotalMs").textContent = `${totalJsMs.toFixed(1)} ms (JS)`;
+  }
+  animateTextNumber($("bPeakJs"), prevBenchSummary.peakJs, maxJsPts / 1e6, (v) => `${v.toFixed(2)}M pts/s`);
+  prevBenchSummary = { peakWasm: maxWasmPts / 1e6, peakJs: maxJsPts / 1e6, totalWasm: totalWasmMs, totalJs: totalJsMs };
+
   if (wb && wb.wasmBytes) {
     const wKb = (wb.wasmBytes / 1024).toFixed(0);
     const jKb = wb.jsBytes ? `${(wb.jsBytes / 1024).toFixed(0)} KB` : "~1,018 KB";
@@ -3156,11 +3542,14 @@ async function runBrowserBenchmark() {
   $("bUtmPts").textContent = utmRow && hasWasm
     ? `${(utmRow.wasmPts / 1e6).toFixed(2)}M vs ${(utmRow.jsPts / 1e6).toFixed(2)}M (${utmRow.speedup.toFixed(2)}×)`
     : utmRow ? `${(utmRow.jsPts / 1e6).toFixed(2)}M pts/s` : "--";
-  $("bVerify").textContent = hasWasm ? `${exactMatches}/${cases.length} Bit-Exact ✓` : "仅 JS ESM";
+  pulseEl($("bUtmPts"));
+  $("bVerify").textContent = hasWasm ? `${exactMatches}/${BENCH_CASES.length} Bit-Exact ✓` : "仅 JS ESM";
+  pulseEl($("bVerify"));
 
   if (btn) { btn.disabled = false; btn.textContent = "⚡ 重新运行双后端竞速"; }
 }
 $("btnRunBench").addEventListener("click", runBrowserBenchmark);
+$("benchCount").addEventListener("change", runBrowserBenchmark);
 
 // ==================== INITIALIZE ALL VIEWS ====================
 updateHeroCountryCard();
@@ -3183,8 +3572,10 @@ if (typeof ResizeObserver !== "undefined") {
   const ro = new ResizeObserver(() => {
     if (activeTab === "globe") requestHeroRender();
     if (activeTab === "studio") scheduleStudioRender();
+    if (activeTab === "routes" && activeRtSubtab === "route") renderRoute();
   });
   ro.observe($("heroStage"));
   ro.observe($("primaryCanvasWrap"));
   ro.observe($("compareCanvasWrap"));
+  if ($("routeCanvasWrap")) ro.observe($("routeCanvasWrap"));
 }
