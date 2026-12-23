@@ -739,8 +739,7 @@ function clipRingSphere(meta, cx, cy, cz, ex, ey, ez, nx, ny, nz, minCosC) {
       const th1 = Math.atan2(a.v[0] * nx + a.v[1] * ny + a.v[2] * nz, a.v[0] * ex + a.v[1] * ey + a.v[2] * ez);
       const th2 = Math.atan2(b.v[0] * nx + b.v[1] * ny + b.v[2] * nz, b.v[0] * ex + b.v[1] * ey + b.v[2] * ez);
       let dTh = th2 - th1;
-      while (dTh > Math.PI) dTh -= Math.PI * 2;
-      while (dTh < -Math.PI) dTh += Math.PI * 2;
+      dTh = ((dTh + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
       const steps = Math.floor(Math.abs(dTh) / 0.06);
       for (let s = 1; s <= steps; s++) {
         const th = th1 + (dTh * s) / (steps + 1);
@@ -757,7 +756,7 @@ function clipRingSphere(meta, cx, cy, cz, ex, ey, ez, nx, ny, nz, minCosC) {
   return [ring];
 }
 
-function clipMetasForProjection(metas, projId, lon0, lat0) {
+function clipMetasForProjection(metas, projId, lon0, lat0, conicSign = 1) {
   const out = [];
   if (projId === "ortho" || projId === "gnom" || projId === "stere" || projId === "laea" || projId === "aeqd") {
     const minCosC =
@@ -779,8 +778,17 @@ function clipMetasForProjection(metas, projId, lon0, lat0) {
     return out;
   }
 
-  const maxLat = (projId === "webmerc" || projId === "merc") ? 84.4 : 89.4;
-  const minLat = projId === "lcc" ? -55 : -maxLat;
+  let maxLat = (projId === "webmerc" || projId === "merc") ? 84.4 : 89.4;
+  let minLat = -maxLat;
+  if (projId === "lcc") {
+    if (conicSign < 0) {
+      maxLat = 55;
+      minLat = -89.4;
+    } else {
+      minLat = -55;
+      maxLat = 89.4;
+    }
+  }
   const limitDLon = (projId === "tmerc" || projId === "cass") ? 72 : 179.92;
   for (const meta of metas) {
     const pieces = clipRing2D(meta, lon0, minLat, maxLat, limitDLon);
@@ -789,12 +797,12 @@ function clipMetasForProjection(metas, projId, lon0, lat0) {
   return out;
 }
 
-export function preparePolygonsForProjection(kind, projId, lon0, lat0) {
+export function preparePolygonsForProjection(kind, projId, lon0, lat0, conicSign = 1) {
   const metas = kind === "china" ? CHINA_META : COUNTRIES_META;
-  return clipMetasForProjection(metas, projId, lon0, lat0);
+  return clipMetasForProjection(metas, projId, lon0, lat0, conicSign);
 }
 
-export function prepareCustomRingsForProjection(rawRings, projId, lon0, lat0) {
+export function prepareCustomRingsForProjection(rawRings, projId, lon0, lat0, conicSign = 1) {
   const metas = buildRingMeta(rawRings);
-  return clipMetasForProjection(metas, projId, lon0, lat0);
+  return clipMetasForProjection(metas, projId, lon0, lat0, conicSign);
 }

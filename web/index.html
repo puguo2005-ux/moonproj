@@ -169,18 +169,43 @@
         </aside>
 
         <div>
-          <div class="canvas-wrap">
-            <canvas id="mapCanvas" height="580"></canvas>
-            <div class="canvas-hud">
-              <span class="hud-chip" id="hudProj">ortho</span>
-              <span class="hud-chip" id="hudRenderMs">render: -- ms</span>
-              <span class="hud-chip" id="hudHover">悬停识别 177 国 · 滚轮对准光标缩放</span>
+          <div class="split-stage" id="splitStage">
+            <div class="canvas-wrap" id="primaryCanvasWrap">
+              <canvas id="mapCanvas" height="580"></canvas>
+              <div class="canvas-hud">
+                <span class="hud-chip" id="hudProj">ortho</span>
+                <span class="hud-chip" id="hudRenderMs">render: -- ms</span>
+                <span class="hud-chip" id="hudHover">悬停识别 177 国 · 滚轮对准光标缩放</span>
+              </div>
+              <div class="canvas-tools">
+                <button class="tool-pill active" id="modeRotate" title="拖拽旋转中央经线/中心纬度（按住 Shift 可临时平移）">🌐 旋转</button>
+                <button class="tool-pill" id="modePan" title="自由上下左右平移放大后的地图画布">✋ 平移</button>
+                <button class="tool-pill" id="modeMeasure" title="在地图上连续点选测算多段测地里程与圈地椭球面积">📏 测距</button>
+                <button class="tool-pill" id="btnSplitCompare" title="开启左右双投影同屏联动对比">⚖️ 双图</button>
+                <button class="tool-pill" id="btnExportPng" title="导出带投影参数图签的 2x 高清 PNG 海报">📷 PNG</button>
+              </div>
             </div>
-            <div class="canvas-tools">
-              <button class="tool-pill active" id="modeRotate" title="拖拽旋转中央经线/中心纬度（按住 Shift 可临时平移）">🌐 旋转</button>
-              <button class="tool-pill" id="modePan" title="自由上下左右平移放大后的地图画布">✋ 平移</button>
-              <button class="tool-pill" id="btnExportPng" title="导出带投影参数图签的 2x 高清 PNG 海报">📷 导出 PNG</button>
+
+            <div class="canvas-wrap" id="compareCanvasWrap" style="display:none;">
+              <canvas id="compareCanvas" height="580"></canvas>
+              <div class="compare-head">
+                <span class="hud-chip" id="hudCompareProj">对照视图</span>
+                <select id="compareProjSelect" title="选择右侧对照投影"></select>
+              </div>
             </div>
+          </div>
+
+          <div class="measure-bar" id="measureBar" style="display:none;">
+            <div id="measureText">📏 <strong>测距 / 圈地测面模式</strong>：请在地图上依次点击添加顶点（满 3 点自动闭合计算 WGS84 椭球真实面积）</div>
+            <div class="btn-row">
+              <button class="btn-xs" id="btnMeasureUndo">↩ 撤销上一点</button>
+              <button class="btn-xs" id="btnMeasureClear">✕ 清空</button>
+            </div>
+          </div>
+
+          <div class="compare-strip" id="compareStrip" style="display:none;">
+            <div class="compare-badge"><span>左屏（主投影）</span><span class="mono" id="cmpLeftMetrics">--</span></div>
+            <div class="compare-badge"><span>右屏（对照投影）</span><span class="mono" id="cmpRightMetrics">--</span></div>
           </div>
 
           <div class="legend-row">
@@ -414,6 +439,51 @@
             <button class="btn" id="btnPipeInv">逆向 Pipeline (反算)</button>
           </div>
           <div class="code-out" id="pipeOut" style="max-height:80px;"></div>
+        </div>
+      </div>
+
+      <!-- Card E: Full-Width Batch CSV Coordinate Converter & China Offset Corrector -->
+      <div class="card" style="margin-top:18px;">
+        <h2 class="card-title">
+          <span>5. 批量 CSV / 多行坐标极速转换 &amp; 批量高德/百度纠偏</span>
+          <div class="btn-row">
+            <button class="btn" id="btnBatchSample">填入中国 10 城样例</button>
+            <button class="btn btn-primary" id="btnBatchRun">⚡ 批量执行转换</button>
+            <button class="btn" id="btnBatchDownloadCsv">⬇ 下载 CSV</button>
+            <button class="btn" id="btnBatchDownloadGj">⬇ 导出 GeoJSON</button>
+          </div>
+        </h2>
+        <div class="inline-3" style="margin-bottom:10px;">
+          <div class="field" style="margin-bottom:0;">
+            <label><span>转换引擎模式</span></label>
+            <select id="batchMode">
+              <option value="crs">任意 CRS 投影转换（零 JSON 扁平批量）</option>
+              <option value="wgs84_to_gcj02">批量 WGS84 → GCJ-02 (火星加密)</option>
+              <option value="gcj02_to_wgs84">批量 GCJ-02 → WGS84 (高德/腾讯纠偏)</option>
+              <option value="bd09_to_wgs84">批量 BD-09 → WGS84 (百度纠偏)</option>
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:0;" id="batchSrcField">
+            <label><span>源 CRS</span></label>
+            <input type="text" id="batchSrcCrs" value="EPSG:4326" />
+          </div>
+          <div class="field" style="margin-bottom:0;" id="batchDstField">
+            <label><span>目标 CRS</span></label>
+            <input type="text" id="batchDstCrs" value="EPSG:4527" />
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="field" style="margin-bottom:0;">
+            <label><span>输入多行坐标（支持 `名称,经度,纬度` 或 `经度,纬度`，逗号/空格/Tab 分隔）</span></label>
+            <textarea id="batchInput" rows="6"></textarea>
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label>
+              <span>批量转换结果（CSV）</span>
+              <span class="mono muted" id="batchStatus">--</span>
+            </label>
+            <textarea id="batchOutput" rows="6" readonly></textarea>
+          </div>
         </div>
       </div>
     </section>

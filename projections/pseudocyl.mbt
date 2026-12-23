@@ -657,18 +657,23 @@ pub fn VandgProj::inverse(
       "vandg inverse point outside circular boundary",
     )
   }
-  let c1 = -yr.abs() * (1.0 + r2)
-  let c2 = c1 - 2.0 * yr * yr + xr * xr
-  let c3 = -2.0 * c1 + 1.0 + 2.0 * yr * yr + r2 * r2
-  let d = yr * yr / c3 +
-    (2.0 * c2 * c2 * c2 / (c3 * c3 * c3) - 9.0 * c1 * c2 / (c3 * c3)) / 27.0
-  let a1 = (c1 - c2 * c2 / (3.0 * c3)) / c3
-  let m1 = 2.0 * (-a1 / 3.0).abs().sqrt()
-  let th1 = @math.acos(clamp_unit(3.0 * d / (a1 * m1))) / 3.0
-  let sign_y = if y_m < 0.0 { -1.0 } else { 1.0 }
   let lat = if yr.abs() < 1.0e-12 {
     0.0
   } else {
+    let c1 = -yr.abs() * (1.0 + r2)
+    let c2 = c1 - 2.0 * yr * yr + xr * xr
+    let c3 = -2.0 * c1 + 1.0 + 2.0 * yr * yr + r2 * r2
+    let d = yr * yr / c3 +
+      (2.0 * c2 * c2 * c2 / (c3 * c3 * c3) - 9.0 * c1 * c2 / (c3 * c3)) / 27.0
+    let a1 = (c1 - c2 * c2 / (3.0 * c3)) / c3
+    let m1 = 2.0 * (-a1 / 3.0).abs().sqrt()
+    let denom_am = a1 * m1
+    let th1 = if denom_am.abs() < 1.0e-15 {
+      0.0
+    } else {
+      @math.acos(clamp_unit(3.0 * d / denom_am)) / 3.0
+    }
+    let sign_y = if y_m < 0.0 { -1.0 } else { 1.0 }
     sign_y *
     @types.PI *
     (-m1 * @math.cos(th1 + @types.PI / 3.0) - c2 / (3.0 * c3))

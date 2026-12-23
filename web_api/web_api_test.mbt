@@ -66,4 +66,16 @@ test "web_api geodesic circle, polygon metrics, EPSG search, DMS, China shift, a
   )
   assert_true(gj_aea.contains("\"ellipsoidal_area_km2\":"))
   assert_true(gj_aea.contains("\"area_distortion_pct\":"))
+
+  let flat = @web_api.project_flat_coords("EPSG:32650", [
+    116.3974, 39.9093, 121.4737, 31.2304,
+  ])
+  assert_eq(flat.length(), 4)
+  assert_true((flat[0] - 448494.0839).abs() < 0.01)
+
+  let meas = @web_api.measure_polyline_json(
+    "[[116.3974,39.9093],[121.4737,31.2304],[104.0668,30.5728]]",
+  )
+  assert_true(meas.contains("\"total_km\":"))
+  assert_true(meas.contains("\"area_km2\":"))
 }

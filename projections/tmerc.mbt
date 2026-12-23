@@ -223,11 +223,21 @@ pub fn TmercProj::inverse(
   self : TmercProj,
   x : Double,
   y : Double,
-) -> @types.Coord2D {
+) -> @types.Coord2D raise @types.ProjError {
   let x_m = x * self.to_meter
   let y_m = y * self.to_meter
   let xi = (y_m - self.zb) / self.qn
   let eta = (x_m - self.x_0) / self.qn
+  if xi.is_nan() ||
+    xi.is_inf() ||
+    eta.is_nan() ||
+    eta.is_inf() ||
+    eta.abs() > 3.5 ||
+    xi.abs() > 3.5 {
+    raise @types.ProjError::OutOfDomain(
+      "tmerc inverse point outside valid strip",
+    )
+  }
 
   let xip = xi -
     self.b1 * @math.sin(2.0 * xi) * @math.cosh(2.0 * eta) -

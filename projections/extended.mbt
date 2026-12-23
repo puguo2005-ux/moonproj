@@ -162,10 +162,26 @@ pub fn CassProj::inverse(
 ) -> @types.Coord2D raise @types.ProjError {
   let x_m = x * self.to_meter - self.x_0
   let y_m = y * self.to_meter - self.y_0
+  if x_m.is_nan() || x_m.is_inf() || y_m.is_nan() || y_m.is_inf() {
+    raise @types.ProjError::OutOfDomain(
+      "cass inverse requires finite coordinates",
+    )
+  }
+  let max_m = meridian_arc(@types.HALF_PI, self.a, self.e2)
   let m1 = self.m0 + y_m
+  if m1.abs() > max_m + 1.0 || x_m.abs() > @types.HALF_PI * self.a {
+    raise @types.ProjError::OutOfDomain(
+      "cass inverse point outside valid domain",
+    )
+  }
   let phi1 = inv_meridian_arc(m1, self.a, self.e2)
   let cos1 = @math.cos(phi1)
-  if cos1.abs() < 1.0e-12 {
+  if cos1.abs() < 1.0e-7 {
+    if x_m.abs() > 1.0e3 {
+      raise @types.ProjError::OutOfDomain(
+        "cass inverse near pole with large easting",
+      )
+    }
     return @types.Coord2D::new(self.lon_0, phi1)
   }
   let sin1 = @math.sin(phi1)
@@ -177,10 +193,31 @@ pub fn CassProj::inverse(
   let d = x_m / n1
   let d2 = d * d
   let lat = phi1 - n1 * tan1 / r1 * d2 * (0.5 - (1.0 + 3.0 * t1) * d2 / 24.0)
-  let raw_lon = self.lon_0 +
-    d * (1.0 - t1 * d2 / 3.0 + (1.0 + 3.0 * t1) * t1 * d2 * d2 / 15.0) / cos1
+  if lat.is_nan() || lat.is_inf() || lat.abs() > @types.HALF_PI + 1.0e-6 {
+    raise @types.ProjError::OutOfDomain(
+      "cass inverse latitude outside [-90, 90]",
+    )
+  }
+  let dlon = d *
+    (1.0 - t1 * d2 / 3.0 + (1.0 + 3.0 * t1) * t1 * d2 * d2 / 15.0) /
+    cos1
+  if dlon.is_nan() ||
+    dlon.is_inf() ||
+    (!self.over && dlon.abs() > @types.PI + 1.0e-6) {
+    raise @types.ProjError::OutOfDomain(
+      "cass inverse longitude outside [-180, 180]",
+    )
+  }
+  let raw_lon = self.lon_0 + dlon
   let lon = if self.over { raw_lon } else { wrap_lon(raw_lon) }
-  @types.Coord2D::new(lon, lat)
+  let clamped_lat = if lat > @types.HALF_PI {
+    @types.HALF_PI
+  } else if lat < -@types.HALF_PI {
+    -@types.HALF_PI
+  } else {
+    lat
+  }
+  @types.Coord2D::new(lon, clamped_lat)
 }
 
 ///|
@@ -282,7 +319,19 @@ pub fn EqdcProj::inverse(
   let lon = if self.over { raw_lon } else { wrap_lon(raw_lon) }
   let ml = self.g - rho / self.a
   let lat = inv_meridian_arc(ml * self.a, self.a, self.e2)
-  @types.Coord2D::new(lon, lat)
+  if lat.is_nan() || lat.is_inf() || lat.abs() > @types.HALF_PI + 1.0e-7 {
+    raise @types.ProjError::OutOfDomain(
+      "eqdc inverse latitude outside [-90, 90]",
+    )
+  }
+  let clamped_lat = if lat > @types.HALF_PI {
+    @types.HALF_PI
+  } else if lat < -@types.HALF_PI {
+    -@types.HALF_PI
+  } else {
+    lat
+  }
+  @types.Coord2D::new(lon, clamped_lat)
 }
 
 ///|
@@ -365,6 +414,12 @@ pub fn PolyProj::inverse(
   for _i = 0; _i < 20; _i = _i + 1 {
     let sin_p = @math.sin(phi)
     let cos_p = @math.cos(phi)
+    let sin_2p = @math.sin(2.0 * phi)
+    if cos_p.abs() < 1.0e-12 || sin_p.abs() < 1.0e-12 || sin_2p.abs() < 1.0e-12 {
+      raise @types.ProjError::OutOfDomain(
+        "poly inverse hit polar or equatorial singularity",
+      )
+    }
     let tan_p = sin_p / cos_p
     let om = 1.0 - self.e2 * sin_p * sin_p
     let sqrt_om = om.sqrt()
@@ -374,20 +429,43 @@ pub fn PolyProj::inverse(
     let mp = (1.0 - self.e2) / (om * sqrt_om)
     let num = a_val * (c * ma + 1.0) - ma - 0.5 * (ma * ma + b_val) * c
     let den = self.e2 *
-      @math.sin(2.0 * phi) *
+      sin_2p *
       (ma * ma + b_val - 2.0 * a_val * ma) /
       (4.0 * c) +
-      (a_val - ma) * (c * mp - 2.0 / @math.sin(2.0 * phi)) -
+      (a_val - ma) * (c * mp - 2.0 / sin_2p) -
       mp
+    if den.is_nan() || den.is_inf() || den.abs() < 1.0e-15 {
+      raise @types.ProjError::OutOfDomain("poly inverse singular derivative")
+    }
     let dphi = num / den
     phi = phi - dphi
+    if phi.is_nan() || phi.is_inf() {
+      raise @types.ProjError::OutOfDomain("poly inverse diverged")
+    }
     if dphi.abs() < 1.0e-13 {
+      if phi.abs() > @types.HALF_PI + 1.0e-7 {
+        raise @types.ProjError::OutOfDomain(
+          "poly inverse latitude outside [-90, 90]",
+        )
+      }
       let sin_f = @math.sin(phi)
       let c_f = (1.0 - self.e2 * sin_f * sin_f).sqrt() * @math.tan(phi)
-      let raw_lon = self.lon_0 +
-        @math.asin(clamp_unit(x_m * c_f / self.a)) / sin_f
+      let arg = x_m * c_f / self.a
+      if arg.abs() > 1.0 + 1.0e-7 {
+        raise @types.ProjError::OutOfDomain(
+          "poly inverse point outside map extent",
+        )
+      }
+      let raw_lon = self.lon_0 + @math.asin(clamp_unit(arg)) / sin_f
       let lon = if self.over { raw_lon } else { wrap_lon(raw_lon) }
-      return @types.Coord2D::new(lon, phi)
+      let clamped_phi = if phi > @types.HALF_PI {
+        @types.HALF_PI
+      } else if phi < -@types.HALF_PI {
+        -@types.HALF_PI
+      } else {
+        phi
+      }
+      return @types.Coord2D::new(lon, clamped_phi)
     }
   }
   raise @types.ProjError::ConvergenceError("poly inverse failed to converge")

@@ -184,11 +184,27 @@ pub fn EquirectangularProj::inverse(
   self : EquirectangularProj,
   x : Double,
   y : Double,
-) -> @types.Coord2D {
+) -> @types.Coord2D raise @types.ProjError {
   let x_m = x * self.to_meter - self.x_0
   let y_m = y * self.to_meter - self.y_0
-  let raw_lon = self.lon_0 + x_m / (self.a * self.rc)
-  let lon = if self.over { raw_lon } else { wrap_lon(raw_lon) }
+  let dlon = x_m / (self.a * self.rc)
   let lat = self.lat_0 + y_m / self.a
-  @types.Coord2D::new(lon, lat)
+  if lat.is_nan() || lat.is_inf() || lat.abs() > @types.HALF_PI + 1.0e-7 {
+    raise @types.ProjError::OutOfDomain(
+      "eqc inverse latitude outside [-90, 90]",
+    )
+  }
+  if dlon.is_nan() || dlon.is_inf() {
+    raise @types.ProjError::OutOfDomain("eqc inverse longitude non-finite")
+  }
+  let raw_lon = self.lon_0 + dlon
+  let lon = if self.over { raw_lon } else { wrap_lon(raw_lon) }
+  let clamped_lat = if lat > @types.HALF_PI {
+    @types.HALF_PI
+  } else if lat < -@types.HALF_PI {
+    -@types.HALF_PI
+  } else {
+    lat
+  }
+  @types.Coord2D::new(lon, clamped_lat)
 }

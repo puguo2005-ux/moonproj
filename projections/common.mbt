@@ -1,11 +1,17 @@
 ///|
-/// Wrap angle in radians into `[-PI, PI]`.
+/// Wrap angle in radians into `[-PI, PI]` in guaranteed O(1) time (immune to huge values, Inf, or NaN).
 pub fn wrap_lon(lon_rad : Double) -> Double {
-  let mut x = lon_rad
-  while x > @types.PI {
-    x = x - @types.TWO_PI
+  if lon_rad.is_nan() || lon_rad.is_inf() {
+    return lon_rad
   }
-  while x < -@types.PI {
+  if lon_rad >= -@types.PI && lon_rad <= @types.PI {
+    return lon_rad
+  }
+  let mut x = lon_rad -
+    @types.TWO_PI * ((lon_rad + @types.PI) / @types.TWO_PI).floor()
+  if x > @types.PI {
+    x = x - @types.TWO_PI
+  } else if x < -@types.PI {
     x = x + @types.TWO_PI
   }
   x
@@ -74,6 +80,11 @@ pub fn inv_meridian_arc(
   a : Double,
   e2 : Double,
 ) -> Double raise @types.ProjError {
+  if m.is_nan() || m.is_inf() {
+    raise @types.ProjError::OutOfDomain(
+      "inv_meridian_arc requires finite input",
+    )
+  }
   if e2 < 1.0e-12 {
     return m / a
   }

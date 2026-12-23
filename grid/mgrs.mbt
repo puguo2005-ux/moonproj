@@ -269,8 +269,9 @@ pub fn mgrs_decode(raw : String) -> @types.Coord2D raise @types.ProjError {
   let min_northing = utm.forward_deg(cm_lon, min_lat_deg).y
 
   let mut northing = row_idx.to_double() * 100000.0 + n_offset
-  while northing < min_northing - 100000.0 {
-    northing = northing + 2000000.0
+  if northing < min_northing - 100000.0 {
+    let cycles = ((min_northing - 100000.0 - northing) / 2000000.0).ceil()
+    northing = northing + cycles * 2000000.0
   }
   utm.inverse_deg(easting, northing)
 }

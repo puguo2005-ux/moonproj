@@ -18,23 +18,29 @@ pub(all) struct GeodesicDirect {
 
 ///|
 fn norm_azimuth_deg(rad : Double) -> Double {
-  let mut deg = @types.rad_to_deg(rad)
-  while deg < 0.0 {
-    deg = deg + 360.0
+  let deg = @types.rad_to_deg(rad)
+  if deg.is_nan() || deg.is_inf() {
+    return deg
   }
-  while deg >= 360.0 {
-    deg = deg - 360.0
+  let mut x = deg - 360.0 * (deg / 360.0).floor()
+  if x >= 360.0 || x < 0.0 {
+    x = 0.0
   }
-  deg
+  x
 }
 
 ///|
 fn wrap_lon_deg(deg : Double) -> Double {
-  let mut d = deg
-  while d > 180.0 {
-    d = d - 360.0
+  if deg.is_nan() || deg.is_inf() {
+    return deg
   }
-  while d < -180.0 {
+  if deg >= -180.0 && deg <= 180.0 {
+    return deg
+  }
+  let mut d = deg - 360.0 * ((deg + 180.0) / 360.0).floor()
+  if d > 180.0 {
+    d = d - 360.0
+  } else if d < -180.0 {
     d = d + 360.0
   }
   d

@@ -161,12 +161,10 @@ pub fn enu_to_aer(enu : Enu) -> Aer {
   let horiz = @math.hypot(enu.east, enu.north)
   let range_m = @math.hypot(horiz, enu.up)
   let elev = @types.rad_to_deg(@math.atan2(enu.up, horiz))
-  let mut azi = @types.rad_to_deg(@math.atan2(enu.east, enu.north))
-  while azi < 0.0 {
-    azi = azi + 360.0
-  }
-  while azi >= 360.0 {
-    azi = azi - 360.0
+  let raw_azi = @types.rad_to_deg(@math.atan2(enu.east, enu.north))
+  let mut azi = raw_azi - 360.0 * (raw_azi / 360.0).floor()
+  if azi >= 360.0 || azi < 0.0 {
+    azi = 0.0
   }
   { azimuth_deg: azi, elevation_deg: elev, range_m, }
 }

@@ -164,7 +164,7 @@ pub(all) struct EquirectangularProj {
 }
 pub fn EquirectangularProj::forward(Self, Double, Double) -> @types.Coord2D
 pub fn EquirectangularProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
-pub fn EquirectangularProj::inverse(Self, Double, Double) -> @types.Coord2D
+pub fn EquirectangularProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GnomProj {
@@ -390,7 +390,7 @@ pub(all) struct TmercProj {
 }
 pub fn TmercProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 pub fn TmercProj::from_params(@parser.ProjParams) -> Self
-pub fn TmercProj::inverse(Self, Double, Double) -> @types.Coord2D
+pub fn TmercProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct VandgProj {

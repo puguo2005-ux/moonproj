@@ -21,13 +21,7 @@ pub fn olc_encode(
   } else if lat >= 90.0 {
     lat = 89.999999
   }
-  let mut lon = lon_deg
-  while lon < -180.0 {
-    lon = lon + 360.0
-  }
-  while lon >= 180.0 {
-    lon = lon - 360.0
-  }
+  let lon = wrap_lon_180(lon_deg)
 
   // Shift to positive [0, 180] and [0, 360]
   let adj_lat = lat + 90.0
@@ -263,11 +257,13 @@ pub fn geohash_decode(hash : String) -> GridBBox raise @types.ProjError {
 
 ///|
 fn wrap_lon_180(lon : Double) -> Double {
-  let mut x = lon
-  while x >= 180.0 {
-    x = x - 360.0
+  if lon.is_nan() || lon.is_inf() {
+    return 0.0
   }
-  while x < -180.0 {
+  let mut x = lon - 360.0 * ((lon + 180.0) / 360.0).floor()
+  if x >= 180.0 {
+    x = x - 360.0
+  } else if x < -180.0 {
     x = x + 360.0
   }
   x

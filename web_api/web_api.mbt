@@ -781,3 +781,135 @@ pub fn parse_format_dms_json(x_str : String, y_str : String) -> String {
     err => err_json("\{err}")
   }
 }
+
+///|
+/// High-speed zero-JSON batch projection from WGS84 (`EPSG:4326`) into `dst_crs`.
+/// Accepts a native JS flat `[lon0, lat0, lon1, lat1, ...]` (`FixedArray[Double]`)
+/// and returns flat `[x0, y0, ...]`, encoding out-of-domain / back-hemisphere points as `(NaN, NaN)`.
+#export_name("project_flat_coords")
+pub fn project_flat_coords(
+  dst_crs : String,
+  flat_lonlat : FixedArray[Double],
+) -> FixedArray[Double] {
+  transform_flat_coords("EPSG:4326", dst_crs, flat_lonlat)
+}
+
+///|
+/// High-speed zero-JSON batch coordinate transformation between any two CRS specs.
+/// Accepts native JS flat `[x0, y0, x1, y1, ...]` (`FixedArray[Double]`)
+/// and returns flat `[ox0, oy0, ...]`, using `(NaN, NaN)` for any out-of-domain coordinate.
+#export_name("transform_flat_coords")
+pub fn transform_flat_coords(
+  src_crs : String,
+  dst_crs : String,
+  flat_xy : FixedArray[Double],
+) -> FixedArray[Double] {
+  let n = flat_xy.length()
+  let nan = 0.0 / 0.0
+  let out : FixedArray[Double] = FixedArray::make(n, nan)
+  let tf : @moonproj.Transformer? = Some(
+    @moonproj.Transformer::from_str(src_crs, dst_crs),
+  ) catch {
+    _ => None
+  }
+  match tf {
+    None => out
+    Some(t) => {
+      let mut i = 0
+      while i + 1 < n {
+        let x = flat_xy[i]
+        let y = flat_xy[i + 1]
+        if !x.is_nan() && !y.is_nan() && !x.is_inf() && !y.is_inf() {
+          let p : @types.Coord2D? = Some(t.forward(x, y)) catch { _ => None }
+          match p {
+            Some(c) if !c.x.is_nan() &&
+              !c.y.is_nan() &&
+              !c.x.is_inf() &&
+              !c.y.is_inf() => {
+              out[i] = c.x
+              out[i + 1] = c.y
+            }
+            _ => ()
+          }
+        }
+        i = i + 2
+      }
+      out
+    }
+  }
+}
+
+///|
+/// Measure a multi-vertex WGS84 polyline/polygon for interactive map distance & area tools.
+/// Returns per-segment geodesic distances/azimuths, interpolated great-circle segments,
+/// total geodesic length (km), and (for >= 3 vertices) closed ellipsoidal area (km²) and perimeter (km).
+#export_name("measure_polyline_json")
+pub fn measure_polyline_json(points_json : String) -> String {
+  try {
+    let parsed = @json.parse(points_json) catch {
+      err => raise @types.ProjError::ParseError("\{err}")
+    }
+    let pts = match parsed {
+      Json::Array(arr) => json_ring_to_coords(arr)
+      _ => raise @types.ProjError::ParseError("expected [[lon, lat], ...]")
+    }
+    let wgs = @types.Ellipsoid::wgs84()
+    let seg_info : Array[Json] = []
+    let seg_paths : Array[Json] = []
+    let mut total_m = 0.0
+    for i = 0; i + 1 < pts.length(); i = i + 1 {
+      let a = pts[i]
+      let b = pts[i + 1]
+      let inv = @geodesic.inverse(a.x, a.y, b.x, b.y, wgs)
+      total_m = total_m + inv.distance_m
+      let sm : Map[String, Json] = Map([])
+      sm["km"] = Json::number(inv.distance_m / 1000.0)
+      sm["azi_deg"] = Json::number(inv.azi1_deg)
+      seg_info.push(Json::object(sm))
+
+      let arc = @geodesic.interpolate_geodesic(a.x, a.y, b.x, b.y, 24, wgs)
+      let arc_j : Array[Json] = []
+      for k = 0; k < arc.length(); k = k + 1 {
+        arc_j.push(
+          Json::array([Json::number(arc[k].x), Json::number(arc[k].y)]),
+        )
+      }
+      seg_paths.push(Json::array(arc_j))
+    }
+
+    let m : Map[String, Json] = Map([])
+    m["total_km"] = Json::number(total_m / 1000.0)
+    m["segments"] = Json::array(seg_info)
+    m["paths"] = Json::array(seg_paths)
+    if pts.length() >= 3 {
+      let area_m2 = @geodesic.polygon_area_m2(pts, wgs)
+      let perim_m = @geodesic.polygon_perimeter_m(pts, wgs)
+      m["area_km2"] = Json::number(area_m2 / 1.0e6)
+      m["perimeter_km"] = Json::number(perim_m / 1000.0)
+      // Also return closing arc from last vertex back to first vertex
+      let last = pts[pts.length() - 1]
+      let first = pts[0]
+      let close_arc = @geodesic.interpolate_geodesic(
+        last.x,
+        last.y,
+        first.x,
+        first.y,
+        24,
+        wgs,
+      )
+      let cj : Array[Json] = []
+      for k = 0; k < close_arc.length(); k = k + 1 {
+        cj.push(
+          Json::array([
+            Json::number(close_arc[k].x),
+            Json::number(close_arc[k].y),
+          ]),
+        )
+      }
+      m["closing_path"] = Json::array(cj)
+    }
+    ok_json(m)
+  } catch {
+    err => err_json("\{err}")
+  }
+}
