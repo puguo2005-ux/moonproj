@@ -2675,31 +2675,24 @@ function splitAtSeam(pts, lon0) {
   return segs;
 }
 
-function renderRoute() {
-  const lonA = Number($("routeLonA").value), latA = Number($("routeLatA").value);
-  const lonB = Number($("routeLonB").value), latB = Number($("routeLatB").value);
-  if (![lonA, latA, lonB, latB].every(Number.isFinite)) return;
-  const routeRes = parseRes(moonproj.geodesic_route_json(lonA, latA, lonB, latB, 96));
-  if (!routeRes.ok) return;
+let routeProjMorphRaf = null;
+let lastRouteProjMode = "webmerc";
 
-  $("rGeoKm").textContent = `${routeRes.geodesic_km.toFixed(2)} km`;
-  $("rRhumbKm").textContent = `${routeRes.rhumb_km.toFixed(2)} km`;
-  const pct = routeRes.rhumb_km > 1e-6 ? ((routeRes.saved_km / routeRes.rhumb_km) * 100).toFixed(1) : "0.0";
-  $("rSavedKm").textContent = `${routeRes.saved_km.toFixed(1)} km (${pct}%)`;
-  $("rAzi").textContent = `${routeRes.geodesic_azi1.toFixed(1)}° / ${routeRes.rhumb_azi.toFixed(1)}°`;
+function cancelRouteMorph() {
+  if (routeProjMorphRaf !== null) {
+    cancelAnimationFrame(routeProjMorphRaf);
+    routeProjMorphRaf = null;
+  }
+}
 
-  const projMode = $("routeMapProj").value;
-  const midPt = routeRes.geodesic_path[Math.floor(routeRes.geodesic_path.length / 2)] || [0, 30];
-  const midLon = Number(midPt[0].toFixed(1));
-  const midLat = Number(midPt[1].toFixed(1));
+function resolveRouteProj(projMode, midLon, midLat, lonA, latA) {
   const conicSign = midLat >= 0 ? 1 : -1;
   const conicL1 = conicSign >= 0 ? 20 : -18;
   const conicL2 = conicSign >= 0 ? 52 : -45;
-
-  let routeProjId = "webmerc", routeLon0 = 0, routeLat0 = 0, mapSpec = "", itemObj = null;
+  let routeProjId = "webmerc", routeLon0 = midLon, routeLat0 = 0, mapSpec = "", itemObj = null;
   if (projMode === "webmerc") {
-    routeProjId = "webmerc"; routeLon0 = 0;
-    mapSpec = "+proj=merc +a=6378137 +b=6378137 +nadgrids=@null +units=m";
+    routeProjId = "webmerc"; routeLon0 = midLon;
+    mapSpec = `+proj=merc +lon_0=${routeLon0} +a=6378137 +b=6378137 +nadgrids=@null +units=m`;
   } else if (projMode === "ortho_mid") {
     routeProjId = "ortho"; routeLon0 = midLon; routeLat0 = midLat;
     mapSpec = `+proj=ortho +lat_0=${routeLat0} +lon_0=${routeLon0} +datum=WGS84 +units=m`;
@@ -2718,7 +2711,7 @@ function renderRoute() {
   } else if (projMode.startsWith("cat:")) {
     routeProjId = projMode.slice(4);
     itemObj = PROJECTION_CATALOG.find((p) => p.id === routeProjId) || PROJECTION_CATALOG[0];
-    routeLon0 = routeProjId === "webmerc" ? 0 : midLon;
+    routeLon0 = midLon;
     routeLat0 = itemObj.hasLat0 ? midLat : 0;
     mapSpec = itemObj.build({
       lon0: routeLon0,
@@ -2732,6 +2725,153 @@ function renderRoute() {
     mapSpec = `+proj=eqearth +lon_0=${routeLon0} +datum=WGS84 +units=m`;
   }
   if (!itemObj) itemObj = PROJECTION_CATALOG.find((p) => p.id === routeProjId) || { id: routeProjId, globalFrame: "none" };
+  return { routeProjId, routeLon0, routeLat0, mapSpec, itemObj, conicSign };
+}
+
+function projectRouteScreenFlat(spec, preFlat, itemObj, routeLon0, conicSign, w, h) {
+  const bounds = getAnalyticalBounds(itemObj, spec, routeLon0, conicSign, moonproj.project_flat_coords);
+  const [minX, minY, maxX, maxY] = bounds;
+  const padX = 16, padTop = 44, padBottom = 14;
+  const scale = Math.min((w - padX * 2) / Math.max(maxX - minX, 1), (h - padTop - padBottom) / Math.max(maxY - minY, 1));
+  const midX = 0.5 * (minX + maxX), midY = 0.5 * (minY + maxY);
+  const cx = w * 0.5, cy = padTop + (h - padTop - padBottom) * 0.5;
+  const raw = moonproj.project_flat_coords(spec, preFlat.flat);
+  const screen = new Float32Array(raw.length);
+  for (let i = 0; i + 1 < raw.length; i += 2) {
+    const x = raw[i], y = raw[i + 1];
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      screen[i] = cx + (x - midX) * scale;
+      screen[i + 1] = cy - (y - midY) * scale;
+    } else {
+      screen[i] = NaN; screen[i + 1] = NaN;
+    }
+  }
+  return { screen, lens: preFlat.lens, projWidthPx: Math.max(maxX - minX, 1) * scale };
+}
+
+function startRouteProjectionMorph(fromMode, toMode) {
+  cancelRouteMorph();
+  const canvas = $("routeCanvas");
+  const lonA = Number($("routeLonA").value), latA = Number($("routeLatA").value);
+  const lonB = Number($("routeLonB").value), latB = Number($("routeLatB").value);
+  if (!canvas || ![lonA, latA, lonB, latB].every(Number.isFinite)) { renderRoute(); return; }
+  const routeRes = parseRes(moonproj.geodesic_route_json(lonA, latA, lonB, latB, 96));
+  if (!routeRes.ok) { renderRoute(); return; }
+
+  const midPt = routeRes.geodesic_path[Math.floor(routeRes.geodesic_path.length / 2)] || [0, 30];
+  const midLon = Number(midPt[0].toFixed(1)), midLat = Number(midPt[1].toFixed(1));
+  const A = resolveRouteProj(fromMode, midLon, midLat, lonA, latA);
+  const B = resolveRouteProj(toMode, midLon, midLat, lonA, latA);
+
+  const sameCenter = Math.abs(A.routeLon0 - B.routeLon0) < 0.5 && Math.abs(A.routeLat0 - B.routeLat0) < 0.5;
+  const both2D = sameCenter && MORPH_2D_IDS.has(A.routeProjId) && MORPH_2D_IDS.has(B.routeProjId);
+  const bothAz = sameCenter && MORPH_AZ_IDS.has(A.routeProjId) && MORPH_AZ_IDS.has(B.routeProjId);
+
+  if (both2D || bothAz) {
+    const { ctx, w, h } = setupCanvas(canvas, null);
+    let morphData, oceanPre = null, useGrat = true;
+    if (both2D) {
+      const bA = twoDClipBounds(A.routeProjId, A.conicSign);
+      const bB = twoDClipBounds(B.routeProjId, B.conicSign);
+      const minLat = Math.max(bA.minLat, bB.minLat), maxLat = Math.min(bA.maxLat, bB.maxLat);
+      const limitDLon = Math.min(bA.limitDLon, bB.limitDLon);
+      morphData = prepareMorphPolys2D(A.routeLon0, minLat, maxLat, limitDLon);
+      const bothGlobal =
+        (A.itemObj.globalFrame === "outline" || A.itemObj.globalFrame === "merc") &&
+        (B.itemObj.globalFrame === "outline" || B.itemObj.globalFrame === "merc");
+      if (bothGlobal && limitDLon > 170) oceanPre = flattenPolys(buildOceanOutline(A.routeLon0, Math.min(maxLat, 89.4)));
+      if (limitDLon < 100) useGrat = false;
+    } else {
+      const sharedCosC = Math.max(azMinCosC(A.routeProjId), azMinCosC(B.routeProjId));
+      morphData = prepareMorphPolysSphere(A.routeLon0, A.routeLat0, sharedCosC);
+    }
+
+    const countryPre = flattenPolys(morphData.polys);
+    const geoPre = flattenPolys(bothAz ? [routeRes.geodesic_path] : splitAtSeam(routeRes.geodesic_path, A.routeLon0));
+    const rhumbPre = flattenPolys(bothAz ? [routeRes.rhumb_path] : splitAtSeam(routeRes.rhumb_path, A.routeLon0));
+    const endsPre = { flat: [lonA, latA, lonB, latB], lens: [2] };
+
+    const cA = projectRouteScreenFlat(A.mapSpec, countryPre, A.itemObj, A.routeLon0, A.conicSign, w, h);
+    const cB = projectRouteScreenFlat(B.mapSpec, countryPre, B.itemObj, B.routeLon0, B.conicSign, w, h);
+    const oA = oceanPre ? projectRouteScreenFlat(A.mapSpec, oceanPre, A.itemObj, A.routeLon0, A.conicSign, w, h) : null;
+    const oB = oceanPre ? projectRouteScreenFlat(B.mapSpec, oceanPre, B.itemObj, B.routeLon0, B.conicSign, w, h) : null;
+    const gA = useGrat ? projectRouteScreenFlat(A.mapSpec, GRAT_REG_FLAT, A.itemObj, A.routeLon0, A.conicSign, w, h) : null;
+    const gB = useGrat ? projectRouteScreenFlat(B.mapSpec, GRAT_REG_FLAT, B.itemObj, B.routeLon0, B.conicSign, w, h) : null;
+    const geoA = projectRouteScreenFlat(A.mapSpec, geoPre, A.itemObj, A.routeLon0, A.conicSign, w, h);
+    const geoB = projectRouteScreenFlat(B.mapSpec, geoPre, B.itemObj, B.routeLon0, B.conicSign, w, h);
+    const rhA = projectRouteScreenFlat(A.mapSpec, rhumbPre, A.itemObj, A.routeLon0, A.conicSign, w, h);
+    const rhB = projectRouteScreenFlat(B.mapSpec, rhumbPre, B.itemObj, B.routeLon0, B.conicSign, w, h);
+    const eA = projectRouteScreenFlat(A.mapSpec, endsPre, A.itemObj, A.routeLon0, A.conicSign, w, h);
+    const eB = projectRouteScreenFlat(B.mapSpec, endsPre, B.itemObj, B.routeLon0, B.conicSign, w, h);
+
+    const bg = ctx.createRadialGradient(w * 0.5, h * 0.48, 24, w * 0.5, h * 0.5, Math.max(w, h) * 0.7);
+    bg.addColorStop(0, "#0f2342"); bg.addColorStop(1, "#050b16");
+
+    const tStart = performance.now();
+    const duration = 460;
+    const step = (now) => {
+      const u = Math.min(1, (now - tStart) / duration);
+      const e = easeInOutCubic(u);
+      const maxJump = (cA.projWidthPx + (cB.projWidthPx - cA.projWidthPx) * e) * 0.36;
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+      if (oA && oB) drawMorphScreenPolys(ctx, oA.screen, oB.screen, oA.lens, e, "rgba(56,189,248,0.45)", "rgba(10, 28, 54, 0.85)", 1.3, maxJump * 4);
+      if (gA && gB) drawMorphScreenPolys(ctx, gA.screen, gB.screen, gA.lens, e, "rgba(148,163,184, 0.14)", null, 0.8, maxJump);
+      drawMorphScreenPolys(ctx, cA.screen, cB.screen, cA.lens, e, "rgba(165,208,245,0.42)", "rgba(42,82,122,0.85)", 0.78, maxJump);
+
+      ctx.save(); ctx.setLineDash([7, 5]);
+      drawMorphScreenPolys(ctx, rhA.screen, rhB.screen, rhA.lens, e, "#f59e0b", null, 2.6, maxJump);
+      ctx.restore();
+      drawMorphScreenPolys(ctx, geoA.screen, geoB.screen, geoA.lens, e, "#38bdf8", null, 3.1, maxJump);
+
+      const lbls = [routeLabelA, routeLabelB];
+      for (let k = 0; k < 2; k++) {
+        const ax = eA.screen[k * 2], ay = eA.screen[k * 2 + 1], bx = eB.screen[k * 2], by = eB.screen[k * 2 + 1];
+        if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(bx) || !Number.isFinite(by)) continue;
+        const sx = ax + (bx - ax) * e, sy = ay + (by - ay) * e;
+        ctx.beginPath(); ctx.arc(sx, sy, 5.2, 0, Math.PI * 2); ctx.fillStyle = "#34d399"; ctx.fill();
+        ctx.strokeStyle = "#050b16"; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.font = "bold 12px sans-serif"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(5,10,20,0.9)"; ctx.strokeText(lbls[k], sx + 8, sy + 4);
+        ctx.fillStyle = "#fff"; ctx.fillText(lbls[k], sx + 8, sy + 4);
+      }
+
+      if ($("routeProjHud")) $("routeProjHud").textContent = `${A.routeProjId} → ${B.routeProjId} · morphing ${Math.round(u * 100)}%`;
+      if (u < 1) {
+        routeProjMorphRaf = requestAnimationFrame(step);
+      } else {
+        routeProjMorphRaf = null;
+        renderRoute();
+      }
+    };
+    step(tStart);
+    return;
+  }
+
+  // Different center or cross-family (2D <-> Azimuthal) -> 100% zero-flicker smooth cross-fade!
+  crossFadeCanvas(canvas, renderRoute, 340);
+}
+
+function renderRoute() {
+  cancelRouteMorph();
+  const lonA = Number($("routeLonA").value), latA = Number($("routeLatA").value);
+  const lonB = Number($("routeLonB").value), latB = Number($("routeLatB").value);
+  if (![lonA, latA, lonB, latB].every(Number.isFinite)) return;
+  const routeRes = parseRes(moonproj.geodesic_route_json(lonA, latA, lonB, latB, 96));
+  if (!routeRes.ok) return;
+
+  $("rGeoKm").textContent = `${routeRes.geodesic_km.toFixed(2)} km`;
+  $("rRhumbKm").textContent = `${routeRes.rhumb_km.toFixed(2)} km`;
+  const pct = routeRes.rhumb_km > 1e-6 ? ((routeRes.saved_km / routeRes.rhumb_km) * 100).toFixed(1) : "0.0";
+  $("rSavedKm").textContent = `${routeRes.saved_km.toFixed(1)} km (${pct}%)`;
+  $("rAzi").textContent = `${routeRes.geodesic_azi1.toFixed(1)}° / ${routeRes.rhumb_azi.toFixed(1)}°`;
+
+  const projMode = $("routeMapProj").value;
+  lastRouteProjMode = projMode;
+  const midPt = routeRes.geodesic_path[Math.floor(routeRes.geodesic_path.length / 2)] || [0, 30];
+  const midLon = Number(midPt[0].toFixed(1));
+  const midLat = Number(midPt[1].toFixed(1));
+  const { routeProjId, routeLon0, routeLat0, mapSpec, itemObj, conicSign } = resolveRouteProj(projMode, midLon, midLat, lonA, latA);
   if ($("routeProjHud")) $("routeProjHud").textContent = `${routeProjId} · lon_0=${routeLon0.toFixed(1)}°${itemObj.hasLat0 ? ` lat_0=${routeLat0.toFixed(1)}°` : ""}`;
 
   const canvas = $("routeCanvas");
@@ -2856,7 +2996,13 @@ function animateRouteTo(tLonA, tLatA, tLonB, tLatB, duration = 420) {
 }
 
 $("routeProgSlider").addEventListener("input", renderRoute);
-$("routeMapProj").addEventListener("change", () => crossFadeCanvas($("routeCanvas"), renderRoute, 280));
+$("routeMapProj").addEventListener("change", () => {
+  const prev = lastRouteProjMode;
+  const next = $("routeMapProj").value;
+  lastRouteProjMode = next;
+  if (prev !== next) startRouteProjectionMorph(prev, next);
+  else renderRoute();
+});
 document.querySelectorAll(".route-preset").forEach((btn) => {
   btn.addEventListener("click", () => {
     const p = ROUTE_PRESETS[btn.dataset.r];
