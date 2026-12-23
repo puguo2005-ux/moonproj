@@ -130,7 +130,149 @@ pub fn project_polylines_json(
 }
 
 ///|
-/// Reproject any RFC 7946 GeoJSON string with optional edge densification (`max_seg > 0`).
+fn json_ring_to_coords(pts : Array[Json]) -> Array[@types.Coord2D] {
+  let out : Array[@types.Coord2D] = []
+  for i = 0; i < pts.length(); i = i + 1 {
+    match pts[i] {
+      Json::Array(pair) if pair.length() >= 2 =>
+        match (pair[0], pair[1]) {
+          (Json::Number(x, ..), Json::Number(y, ..)) =>
+            out.push(@types.Coord2D::new(x, y))
+          _ => ()
+        }
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
+fn planar_ring_area_m2(ring : Array[@types.Coord2D]) -> Double {
+  let n = ring.length()
+  if n < 3 {
+    return 0.0
+  }
+  let mut sum = 0.0
+  for i = 0; i < n; i = i + 1 {
+    let a = ring[i]
+    let b = ring[(i + 1) % n]
+    sum = sum + (a.x * b.y - b.x * a.y)
+  }
+  0.5 * sum.abs()
+}
+
+///|
+fn accumulate_geojson_area(
+  j : Json,
+  is_geo : Bool,
+  ellps : @types.Ellipsoid,
+) -> Double {
+  match j {
+    Json::Object(obj) =>
+      match obj.get("type") {
+        Some(Json::String(t)) =>
+          if t == "FeatureCollection" {
+            match obj.get("features") {
+              Some(Json::Array(fs)) => {
+                let mut acc = 0.0
+                for i = 0; i < fs.length(); i = i + 1 {
+                  acc = acc + accumulate_geojson_area(fs[i], is_geo, ellps)
+                }
+                acc
+              }
+              _ => 0.0
+            }
+          } else if t == "Feature" {
+            match obj.get("geometry") {
+              Some(g) => accumulate_geojson_area(g, is_geo, ellps)
+              None => 0.0
+            }
+          } else if t == "GeometryCollection" {
+            match obj.get("geometries") {
+              Some(Json::Array(gs)) => {
+                let mut acc = 0.0
+                for i = 0; i < gs.length(); i = i + 1 {
+                  acc = acc + accumulate_geojson_area(gs[i], is_geo, ellps)
+                }
+                acc
+              }
+              _ => 0.0
+            }
+          } else if t == "Polygon" {
+            match obj.get("coordinates") {
+              Some(Json::Array(rings)) => {
+                let mut poly_a = 0.0
+                for r = 0; r < rings.length(); r = r + 1 {
+                  match rings[r] {
+                    Json::Array(pts) => {
+                      let coords = json_ring_to_coords(pts)
+                      let a = if is_geo {
+                        @geodesic.polygon_area_m2(coords, ellps)
+                      } else {
+                        planar_ring_area_m2(coords)
+                      }
+                      poly_a = if r == 0 { poly_a + a } else { poly_a - a }
+                    }
+                    _ => ()
+                  }
+                }
+                if poly_a > 0.0 {
+                  poly_a
+                } else {
+                  0.0
+                }
+              }
+              _ => 0.0
+            }
+          } else if t == "MultiPolygon" {
+            match obj.get("coordinates") {
+              Some(Json::Array(polys)) => {
+                let mut total = 0.0
+                for p = 0; p < polys.length(); p = p + 1 {
+                  match polys[p] {
+                    Json::Array(rings) => {
+                      let mut poly_a = 0.0
+                      for r = 0; r < rings.length(); r = r + 1 {
+                        match rings[r] {
+                          Json::Array(pts) => {
+                            let coords = json_ring_to_coords(pts)
+                            let a = if is_geo {
+                              @geodesic.polygon_area_m2(coords, ellps)
+                            } else {
+                              planar_ring_area_m2(coords)
+                            }
+                            poly_a = if r == 0 {
+                              poly_a + a
+                            } else {
+                              poly_a - a
+                            }
+                          }
+                          _ => ()
+                        }
+                      }
+                      if poly_a > 0.0 {
+                        total = total + poly_a
+                      }
+                    }
+                    _ => ()
+                  }
+                }
+                total
+              }
+              _ => 0.0
+            }
+          } else {
+            0.0
+          }
+        _ => 0.0
+      }
+    _ => 0.0
+  }
+}
+
+///|
+/// Reproject any RFC 7946 GeoJSON string with optional edge densification (`max_seg > 0`),
+/// and compute exact ellipsoidal vs projected planar polygon area distortion metrics.
 #export_name("reproject_geojson_json")
 pub fn reproject_geojson_json(
   geojson_str : String,
@@ -159,6 +301,27 @@ pub fn reproject_geojson_json(
           Json::number(b[3]),
         ])
       None => m["bbox"] = Json::null()
+    }
+    if tf.src.is_geographic() {
+      let ellps_a = accumulate_geojson_area(
+        parsed,
+        true,
+        tf.src.datum().ellipsoid,
+      )
+      m["ellipsoidal_area_km2"] = Json::number(ellps_a / 1.0e6)
+      if !tf.dst.is_geographic() && ellps_a > 0.0 {
+        let to_m = tf.dst.params.to_meter
+        let planar_raw = accumulate_geojson_area(
+          out_j,
+          false,
+          tf.dst.datum().ellipsoid,
+        )
+        let planar_m2 = planar_raw * to_m * to_m
+        m["planar_area_km2"] = Json::number(planar_m2 / 1.0e6)
+        m["area_distortion_pct"] = Json::number(
+          (planar_m2 - ellps_a) / ellps_a * 100.0,
+        )
+      }
     }
     ok_json(m)
   } catch {
@@ -384,25 +547,51 @@ pub fn grid_decode_json(kind : String, code : String) -> String {
 }
 
 ///|
-/// Transform Chinese offset coordinates (`wgs84_to_gcj02`, `gcj02_to_wgs84`, `wgs84_to_bd09`, `bd09_to_wgs84`, `gcj02_to_bd09`, `bd09_to_gcj02`).
+/// Transform Chinese offset coordinates (`wgs84_to_gcj02`, `gcj02_to_wgs84`, `wgs84_to_bd09`, `bd09_to_wgs84`, `gcj02_to_bd09`, `bd09_to_gcj02`)
+/// and return exact ellipsoidal shift distance (meters), shift azimuth, and round-trip error.
 #export_name("china_transform_json")
 pub fn china_transform_json(
   mode : String,
   lon : Double,
   lat : Double,
 ) -> String {
-  let p = match mode.to_lower() {
-    "wgs84_to_gcj02" => @china.wgs84_to_gcj02(lon, lat)
-    "gcj02_to_wgs84" => @china.gcj02_to_wgs84(lon, lat)
-    "wgs84_to_bd09" => @china.wgs84_to_bd09(lon, lat)
-    "bd09_to_wgs84" => @china.bd09_to_wgs84(lon, lat)
-    "gcj02_to_bd09" => @china.gcj02_to_bd09(lon, lat)
-    "bd09_to_gcj02" => @china.bd09_to_gcj02(lon, lat)
+  let key = mode.to_lower()
+  let (p, back) = match key {
+    "wgs84_to_gcj02" => {
+      let f = @china.wgs84_to_gcj02(lon, lat)
+      (f, @china.gcj02_to_wgs84(f.x, f.y))
+    }
+    "gcj02_to_wgs84" => {
+      let f = @china.gcj02_to_wgs84(lon, lat)
+      (f, @china.wgs84_to_gcj02(f.x, f.y))
+    }
+    "wgs84_to_bd09" => {
+      let f = @china.wgs84_to_bd09(lon, lat)
+      (f, @china.bd09_to_wgs84(f.x, f.y))
+    }
+    "bd09_to_wgs84" => {
+      let f = @china.bd09_to_wgs84(lon, lat)
+      (f, @china.wgs84_to_bd09(f.x, f.y))
+    }
+    "gcj02_to_bd09" => {
+      let f = @china.gcj02_to_bd09(lon, lat)
+      (f, @china.bd09_to_gcj02(f.x, f.y))
+    }
+    "bd09_to_gcj02" => {
+      let f = @china.bd09_to_gcj02(lon, lat)
+      (f, @china.gcj02_to_bd09(f.x, f.y))
+    }
     other => return err_json("unknown china transform mode: \{other}")
   }
+  let inv = @geodesic.inverse_wgs84(lon, lat, p.x, p.y)
   let m : Map[String, Json] = Map([])
   m["lon"] = Json::number(p.x)
   m["lat"] = Json::number(p.y)
+  m["offset_m"] = Json::number(inv.distance_m)
+  m["offset_azi_deg"] = Json::number(inv.azi1_deg)
+  let dx = back.x - lon
+  let dy = back.y - lat
+  m["roundtrip_err_deg"] = Json::number((dx * dx + dy * dy).sqrt())
   ok_json(m)
 }
 
@@ -475,5 +664,120 @@ pub fn benchmark_batch(dst_crs : String, count : Int32) -> Double {
     acc
   } catch {
     _ => -1.0
+  }
+}
+
+///|
+/// Generate a closed WGS84 ellipsoidal geodesic buffer circle around `(lon, lat)`
+/// at exact surface distance `radius_km` (kilometers).
+#export_name("geodesic_circle_json")
+pub fn geodesic_circle_json(
+  lon : Double,
+  lat : Double,
+  radius_km : Double,
+  steps : Int32,
+) -> String {
+  let wgs = @types.Ellipsoid::wgs84()
+  let ring = @geodesic.geodesic_circle(lon, lat, radius_km * 1000.0, steps, wgs)
+  let pts : Array[Json] = []
+  for i = 0; i < ring.length(); i = i + 1 {
+    pts.push(Json::array([Json::number(ring[i].x), Json::number(ring[i].y)]))
+  }
+  let area_m2 = @geodesic.polygon_area_m2(ring, wgs)
+  let m : Map[String, Json] = Map([])
+  m["ring"] = Json::array(pts)
+  m["area_km2"] = Json::number(area_m2 / 1.0e6)
+  ok_json(m)
+}
+
+///|
+/// Compute exact WGS84 ellipsoidal total area (km²) and geodesic perimeter (km)
+/// for an array of geographic rings `[[[lon, lat], ...], ...]`.
+#export_name("polygon_metrics_json")
+pub fn polygon_metrics_json(rings_json : String) -> String {
+  try {
+    let parsed = @json.parse(rings_json) catch {
+      err => raise @types.ProjError::ParseError("\{err}")
+    }
+    let wgs = @types.Ellipsoid::wgs84()
+    let mut area_m2 = 0.0
+    let mut perim_m = 0.0
+    match parsed {
+      Json::Array(rings) =>
+        for i = 0; i < rings.length(); i = i + 1 {
+          match rings[i] {
+            Json::Array(pts) => {
+              let coords = json_ring_to_coords(pts)
+              area_m2 = area_m2 + @geodesic.polygon_area_m2(coords, wgs)
+              perim_m = perim_m + @geodesic.polygon_perimeter_m(coords, wgs)
+            }
+            _ => ()
+          }
+        }
+      _ => raise @types.ProjError::ParseError("expected JSON array of rings")
+    }
+    let m : Map[String, Json] = Map([])
+    m["area_km2"] = Json::number(area_m2 / 1.0e6)
+    m["perimeter_km"] = Json::number(perim_m / 1000.0)
+    ok_json(m)
+  } catch {
+    err => err_json("\{err}")
+  }
+}
+
+///|
+fn epsg_list_to_json(entries : Array[@registry.EpsgInfo]) -> Array[Json] {
+  let out : Array[Json] = []
+  for i = 0; i < entries.length(); i = i + 1 {
+    let e = entries[i]
+    let item : Map[String, Json] = Map([])
+    item["code"] = Json::number(e.code.to_double())
+    item["name"] = Json::string(e.name)
+    item["region"] = Json::string(e.region)
+    item["proj_str"] = Json::string(e.proj_str)
+    out.push(Json::object(item))
+  }
+  out
+}
+
+///|
+/// Search the built-in 450+ EPSG catalog from JavaScript.
+#export_name("search_epsg_json")
+pub fn search_epsg_json(query : String, limit : Int32) -> String {
+  let entries = @registry.search_epsg(query, limit~)
+  let m : Map[String, Json] = Map([])
+  m["total_catalog"] = Json::number(
+    @registry.list_supported_epsg().length().to_double(),
+  )
+  m["results"] = Json::array(epsg_list_to_json(entries))
+  ok_json(m)
+}
+
+///|
+/// Recommend optimal EPSG CRSs for a given WGS84 `(lon, lat)`.
+#export_name("recommend_epsg_json")
+pub fn recommend_epsg_json(lon : Double, lat : Double) -> String {
+  let entries = @registry.recommend_epsg_for_lonlat(lon, lat)
+  let m : Map[String, Json] = Map([])
+  m["results"] = Json::array(epsg_list_to_json(entries))
+  ok_json(m)
+}
+
+///|
+/// Parse any decimal or DMS coordinate pair (`"116°23'50.6\"E"`, `"39°54'33.5\"N"`)
+/// and return both decimal degrees and canonical formatted DMS strings.
+#export_name("parse_format_dms_json")
+pub fn parse_format_dms_json(x_str : String, y_str : String) -> String {
+  try {
+    let x = @parser.parse_dms(x_str)
+    let y = @parser.parse_dms(y_str)
+    let m : Map[String, Json] = Map([])
+    m["x"] = Json::number(x)
+    m["y"] = Json::number(y)
+    m["lon_dms"] = Json::string(@parser.format_dms(x, false, precision=2))
+    m["lat_dms"] = Json::string(@parser.format_dms(y, true, precision=2))
+    ok_json(m)
+  } catch {
+    err => err_json("\{err}")
   }
 }

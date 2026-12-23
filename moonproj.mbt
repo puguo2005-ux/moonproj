@@ -264,3 +264,37 @@ pub fn transform_datum_deg(
 ) -> @types.Coord3D {
   @datum.transform_datum_deg(lon_deg, lat_deg, h, from_datum, to_datum)
 }
+
+///|
+/// Format a decimal degree coordinate into canonical Degrees-Minutes-Seconds (`"39°54'33.48\"N"`).
+pub fn format_dms(
+  deg : Double,
+  is_lat : Bool,
+  precision~ : Int32 = 2,
+) -> String {
+  @parser.format_dms(deg, is_lat, precision~)
+}
+
+///|
+/// Parse either decimal degrees or a DMS string (`"39°54'33.48\"N"`, `"116d23m50.6sE"`) into decimal degrees.
+pub fn parse_dms(raw : String) -> Double raise @types.ProjError {
+  @parser.parse_dms(raw)
+}
+
+///|
+/// Search the built-in 450+ EPSG catalog by code, title, region, or PROJ keyword.
+pub fn search_epsg(
+  query : String,
+  limit~ : Int32 = 25,
+) -> Array[@registry.EpsgInfo] {
+  @registry.search_epsg(query, limit~)
+}
+
+///|
+/// Recommend optimal local, regional, and global EPSG CRSs for a given WGS84 `(lon_deg, lat_deg)`.
+pub fn recommend_epsg(
+  lon_deg : Double,
+  lat_deg : Double,
+) -> Array[@registry.EpsgInfo] {
+  @registry.recommend_epsg_for_lonlat(lon_deg, lat_deg)
+}

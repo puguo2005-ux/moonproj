@@ -5,13 +5,22 @@ import {
   "moonbitlang/core/debug",
   "puguo2005-ux/moonproj/parser",
   "puguo2005-ux/moonproj/projections",
+  "puguo2005-ux/moonproj/registry",
   "puguo2005-ux/moonproj/types",
 }
 
 // Values
 pub fn ecef_to_geodetic_wgs84(@types.Coord3D) -> @types.Coord3D
 
+pub fn format_dms(Double, Bool, precision? : Int32) -> String
+
 pub fn geodetic_to_ecef_wgs84(Double, Double, Double) -> @types.Coord3D
+
+pub fn parse_dms(String) -> Double raise @types.ProjError
+
+pub fn recommend_epsg(Double, Double) -> Array[@registry.EpsgInfo]
+
+pub fn search_epsg(String, limit? : Int32) -> Array[@registry.EpsgInfo]
 
 pub fn transform(String, String, Double, Double) -> @types.Coord2D raise @types.ProjError
 

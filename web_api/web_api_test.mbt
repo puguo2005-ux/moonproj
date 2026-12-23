@@ -32,3 +32,38 @@ test "web_api transform, CRS format conversion, distortion, geodesic, grid, and 
   let chk = @web_api.benchmark_batch("EPSG:32650", 1000)
   assert_true(chk > 0.0)
 }
+
+///|
+test "web_api geodesic circle, polygon metrics, EPSG search, DMS, China shift, and GeoJSON area distortion" {
+  let circ = @web_api.geodesic_circle_json(116.3974, 39.9093, 1000.0, 36)
+  assert_true(circ.contains("\"ok\":true"))
+  assert_true(circ.contains("\"area_km2\":"))
+
+  let pm = @web_api.polygon_metrics_json(
+    "[[[116.0,39.0],[117.0,39.0],[117.0,40.0],[116.0,40.0],[116.0,39.0]]]",
+  )
+  assert_true(pm.contains("\"area_km2\":"))
+  assert_true(pm.contains("\"perimeter_km\":"))
+
+  let s = @web_api.search_epsg_json("CGCS2000", 10)
+  assert_true(s.contains("4490"))
+
+  let rec = @web_api.recommend_epsg_json(116.3974, 39.9093)
+  assert_true(rec.contains("4527"))
+
+  let dms = @web_api.parse_format_dms_json(
+    "116°23'50.64\"E", "39°54'33.48\"N",
+  )
+  assert_true(dms.contains("116.3974"))
+
+  let cn = @web_api.china_transform_json("gcj02_to_wgs84", 116.4038, 39.9151)
+  assert_true(cn.contains("\"offset_m\":"))
+
+  let gj_aea = @web_api.reproject_geojson_json(
+    "{\"type\":\"Polygon\",\"coordinates\":[[[100,30],[110,30],[110,40],[100,40],[100,30]]]}",
+    "EPSG:4326", "+proj=aea +lat_1=25 +lat_2=47 +lon_0=105 +ellps=GRS80 +units=m",
+    0.5,
+  )
+  assert_true(gj_aea.contains("\"ellipsoidal_area_km2\":"))
+  assert_true(gj_aea.contains("\"area_distortion_pct\":"))
+}

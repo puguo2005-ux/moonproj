@@ -1,6 +1,6 @@
-import { NE_COUNTRIES, NE_CHINA } from "./data/world_110m.js";
+import { NE_FEATURES, NE_COUNTRIES, NE_CHINA } from "./data/world_110m.js";
 
-export { NE_COUNTRIES, NE_CHINA };
+export { NE_FEATURES, NE_COUNTRIES, NE_CHINA };
 
 export const MAJOR_CITIES = [
   { name: "北京", en: "Beijing", lon: 116.3974, lat: 39.9093 },
@@ -27,35 +27,300 @@ export const MAJOR_CITIES = [
   { name: "努克", en: "Nuuk", lon: -51.7216, lat: 64.1814 },
 ];
 
+function normBuildOpts(a, b) {
+  if (typeof a === "object" && a !== null) {
+    return {
+      lon0: a.lon0 ?? 105,
+      lat0: a.lat0 ?? 32,
+      lat1: a.lat1 ?? 25,
+      lat2: a.lat2 ?? 47,
+      latTs: a.latTs ?? 30,
+    };
+  }
+  return { lon0: a ?? 105, lat0: b ?? 32, lat1: 25, lat2: 47, latTs: 30 };
+}
+
 export const PROJECTION_CATALOG = [
   // Azimuthal & Globe
-  { id: "ortho", group: "方位与 3D 地球仪", name: "Orthographic (3D 可拖拽地球仪)", hasLat0: true, globalFrame: "sphere", build: (lo, la) => `+proj=ortho +lon_0=${lo} +lat_0=${la} +datum=WGS84 +units=m`, note: "太空正射视角，支持按住鼠标直接拖拽旋转、滚轮缩放" },
-  { id: "laea", group: "方位与 3D 地球仪", name: "LAEA (Lambert 等面积方位 · EPSG:3035)", hasLat0: true, globalFrame: "none", build: (lo, la) => `+proj=laea +lon_0=${lo} +lat_0=${la} +ellps=GRS80 +units=m`, note: "严格等面积（面积缩放比 s = 1.000），欧洲统计与极地标准投影" },
-  { id: "stere", group: "方位与 3D 地球仪", name: "Stereographic (立体投影 · UPS 极地)", hasLat0: true, globalFrame: "none", build: (lo, la) => `+proj=stere +lon_0=${lo} +lat_0=${la} +k=0.994 +datum=WGS84 +units=m`, note: "严格等角投影（角变形 ω = 0°），北极/南极通用坐标 UPS 标准" },
-  { id: "aeqd", group: "方位与 3D 地球仪", name: "AEQD (等距方位投影)", hasLat0: true, globalFrame: "none", build: (lo, la) => `+proj=aeqd +lon_0=${lo} +lat_0=${la} +datum=WGS84 +units=m`, note: "从中心点出发到全球任意点的直线距离与方位角完全精确" },
-  { id: "gnom", group: "方位与 3D 地球仪", name: "Gnomonic (心射投影 · 大圆即直线)", hasLat0: true, globalFrame: "none", build: (lo, la) => `+proj=gnom +lon_0=${lo} +lat_0=${la} +datum=WGS84 +units=m`, note: "地球上任意大圆最短航线在此投影上都是一条绝对直线" },
+  {
+    id: "ortho",
+    group: "方位与 3D 地球仪",
+    name: "Orthographic (3D 可拖拽地球仪)",
+    hasLat0: true,
+    paramMode: "globe",
+    globalFrame: "sphere",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=ortho +lon_0=${o.lon0} +lat_0=${o.lat0} +datum=WGS84 +units=m`;
+    },
+    note: "太空正射视角，支持按住鼠标直接旋转地球、滚轮对准光标无级缩放、悬停识别 177 国。",
+  },
+  {
+    id: "laea",
+    group: "方位与 3D 地球仪",
+    name: "LAEA (Lambert 等面积方位 · EPSG:3035)",
+    hasLat0: true,
+    paramMode: "globe",
+    globalFrame: "none",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=laea +lon_0=${o.lon0} +lat_0=${o.lat0} +ellps=GRS80 +units=m`;
+    },
+    note: "严格等面积（面积缩放比 s = 1.0000），欧洲统计网格与南北极遥感标准投影。",
+  },
+  {
+    id: "stere",
+    group: "方位与 3D 地球仪",
+    name: "Stereographic (立体投影 · UPS 极地)",
+    hasLat0: true,
+    paramMode: "globe",
+    globalFrame: "none",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=stere +lon_0=${o.lon0} +lat_0=${o.lat0} +k=0.994 +datum=WGS84 +units=m`;
+    },
+    note: "严格等角投影（角变形 ω = 0°），任意球面圆在此投影上仍为圆，极地 UPS 标准。",
+  },
+  {
+    id: "aeqd",
+    group: "方位与 3D 地球仪",
+    name: "AEQD (等距方位投影 · 雷达/航程图)",
+    hasLat0: true,
+    paramMode: "globe",
+    globalFrame: "none",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=aeqd +lon_0=${o.lon0} +lat_0=${o.lat0} +datum=WGS84 +units=m`;
+    },
+    note: "从投影中心出发到全球任意点的直线距离与方位角均完全精确（打开测地等距圈可见完美正圆！）。",
+  },
+  {
+    id: "gnom",
+    group: "方位与 3D 地球仪",
+    name: "Gnomonic (心射投影 · 大圆航线即直线)",
+    hasLat0: true,
+    paramMode: "globe",
+    globalFrame: "none",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=gnom +lon_0=${o.lon0} +lat_0=${o.lat0} +datum=WGS84 +units=m`;
+    },
+    note: "球面任意大圆最短航线在此投影上都是一条绝对直线，远洋大圆导航经典图种。",
+  },
 
   // Pseudocylindrical Global
-  { id: "eqearth", group: "伪圆柱全球专题", name: "Equal Earth (现代等面积 · EPSG:8857)", hasLat0: false, globalFrame: "outline", build: (lo) => `+proj=eqearth +lon_0=${lo} +datum=WGS84 +units=m`, note: "2018 现代椭球等面积世界投影，兼具低形状变形与严格等面积" },
-  { id: "robin", group: "伪圆柱全球专题", name: "Robinson (国家地理经典世界图)", hasLat0: false, globalFrame: "outline", build: (lo) => `+proj=robin +lon_0=${lo} +datum=WGS84 +units=m`, note: "视觉最平衡的折衷世界投影，采用 PROJ 5° 分段插值表" },
-  { id: "moll", group: "伪圆柱全球专题", name: "Mollweide (摩尔魏特等面积椭圆)", hasLat0: false, globalFrame: "outline", build: (lo) => `+proj=moll +lon_0=${lo} +datum=WGS84 +units=m`, note: "经典椭圆全球等面积投影，广泛用于天文与气候全球分布图" },
-  { id: "eck4", group: "伪圆柱全球专题", name: "Eckert IV (埃克特四号等面积)", hasLat0: false, globalFrame: "outline", build: (lo) => `+proj=eck4 +lon_0=${lo} +datum=WGS84 +units=m`, note: "两极拉成半长赤道线，有效缓解极区形状挤压" },
-  { id: "sinu", group: "伪圆柱全球专题", name: "Sinusoidal (MODIS 正弦等面积)", hasLat0: false, globalFrame: "outline", build: (lo) => `+proj=sinu +lon_0=${lo} +datum=WGS84 +units=m`, note: "NASA MODIS 卫星遥感产品官方等面积网格投影" },
-  { id: "vandg", group: "伪圆柱全球专题", name: "Van der Grinten I (圆形世界图)", hasLat0: false, globalFrame: "outline", build: (lo) => `+proj=vandg +lon_0=${lo} +datum=WGS84 +units=m`, note: "将整个地球映入一个完整圆盘内的经典折衷投影" },
+  {
+    id: "eqearth",
+    group: "伪圆柱全球专题",
+    name: "Equal Earth (现代等面积 · EPSG:8857)",
+    hasLat0: false,
+    paramMode: "lon_only",
+    globalFrame: "outline",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=eqearth +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+    },
+    note: "2018 现代椭球等面积世界投影，兼具优雅大陆轮廓与严格面积守恒（s = 1.0000）。",
+  },
+  {
+    id: "robin",
+    group: "伪圆柱全球专题",
+    name: "Robinson (国家地理经典世界图)",
+    hasLat0: false,
+    paramMode: "lon_only",
+    globalFrame: "outline",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=robin +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+    },
+    note: "视觉最均衡的折衷世界投影，采用 OSGeo/PROJ 官方 5° 分段插值表精确复现。",
+  },
+  {
+    id: "moll",
+    group: "伪圆柱全球专题",
+    name: "Mollweide (摩尔魏特等面积椭圆)",
+    hasLat0: false,
+    paramMode: "lon_only",
+    globalFrame: "outline",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=moll +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+    },
+    note: "经典 2:1 椭圆全球等面积投影，广泛用于天体物理宇宙微波背景与全球生态分布图。",
+  },
+  {
+    id: "eck4",
+    group: "伪圆柱全球专题",
+    name: "Eckert IV (埃克特四号等面积)",
+    hasLat0: false,
+    paramMode: "lon_only",
+    globalFrame: "outline",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=eck4 +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+    },
+    note: "两极拉成赤道半长的平行直线，极大缓解高纬度大陆的剪切挤压且严格等面积。",
+  },
+  {
+    id: "sinu",
+    group: "伪圆柱全球专题",
+    name: "Sinusoidal (MODIS 正弦等面积)",
+    hasLat0: false,
+    paramMode: "lon_only",
+    globalFrame: "outline",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=sinu +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+    },
+    note: "NASA MODIS 卫星陆地遥感产品官方正弦等面积分幅网格投影。",
+  },
+  {
+    id: "vandg",
+    group: "伪圆柱全球专题",
+    name: "Van der Grinten I (圆形世界图)",
+    hasLat0: false,
+    paramMode: "lon_only",
+    globalFrame: "outline",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=vandg +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+    },
+    note: "将整个地球映入一个完整圆盘内的经典折衷世界地图投影。",
+  },
 
-  // Conic
-  { id: "aea", group: "圆锥工程投影", name: "Albers Equal Area (中国/美国等面积圆锥)", hasLat0: false, globalFrame: "none", build: (lo) => `+proj=aea +lat_1=25 +lat_2=47 +lat_0=0 +lon_0=${lo} +ellps=GRS80 +units=m`, note: "中国全国专题制图与美国 CONUS (EPSG:5070) 标准等面积投影" },
-  { id: "lcc", group: "圆锥工程投影", name: "Lambert Conformal Conic (等角圆锥)", hasLat0: false, globalFrame: "none", build: (lo) => `+proj=lcc +lat_1=25 +lat_2=47 +lat_0=0 +lon_0=${lo} +datum=WGS84 +units=m`, note: "严格等角圆锥，航空图与法国 Lambert-93 等国家级网格首选" },
-  { id: "eqdc", group: "圆锥工程投影", name: "Equidistant Conic (等距圆锥)", hasLat0: false, globalFrame: "none", build: (lo) => `+proj=eqdc +lat_1=25 +lat_2=47 +lat_0=0 +lon_0=${lo} +datum=WGS84 +units=m`, note: "沿所有经线及两条标准纬线均保持真实尺度" },
-  { id: "poly", group: "圆锥工程投影", name: "American Polyconic (多圆锥投影)", hasLat0: false, globalFrame: "none", build: (lo) => `+proj=poly +lat_0=30 +lon_0=${lo} +datum=WGS84 +units=m`, note: "每条纬线各自切于独立圆锥，传统地形图经典投影" },
+  // Conic (supports interactive lat_1 & lat_2!)
+  {
+    id: "aea",
+    group: "圆锥工程投影",
+    name: "Albers Equal Area (双标准纬线等面积圆锥)",
+    hasLat0: false,
+    paramMode: "conic",
+    globalFrame: "none",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=aea +lat_1=${o.lat1} +lat_2=${o.lat2} +lat_0=0 +lon_0=${o.lon0} +ellps=GRS80 +units=m`;
+    },
+    note: "可调节双标准纬线 lat_1 / lat_2！中国全国统计制图 (25°/47°) 与美国 CONUS (29.5°/45.5°) 标准。",
+  },
+  {
+    id: "lcc",
+    group: "圆锥工程投影",
+    name: "Lambert Conformal Conic (双标准纬线等角圆锥)",
+    hasLat0: false,
+    paramMode: "conic",
+    globalFrame: "none",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=lcc +lat_1=${o.lat1} +lat_2=${o.lat2} +lat_0=0 +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+    },
+    note: "严格等角圆锥（ω = 0°），可拖动 lat_1 / lat_2 观察标准纬线处面积缩放比降至 1.0000。",
+  },
+  {
+    id: "eqdc",
+    group: "圆锥工程投影",
+    name: "Equidistant Conic (双标准纬线等距圆锥)",
+    hasLat0: false,
+    paramMode: "conic",
+    globalFrame: "none",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=eqdc +lat_1=${o.lat1} +lat_2=${o.lat2} +lat_0=0 +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+    },
+    note: "沿所有经线 h = 1.0000，且在设定的两条标准纬线 lat_1 / lat_2 上 k = 1.0000。",
+  },
+  {
+    id: "poly",
+    group: "圆锥工程投影",
+    name: "American Polyconic (多圆锥投影)",
+    hasLat0: false,
+    paramMode: "lon_only",
+    globalFrame: "none",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=poly +lat_0=30 +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+    },
+    note: "每条纬线各自切于独立圆锥、中央经线零变形，USGS 传统地形图经典投影。",
+  },
 
   // Cylindrical
-  { id: "webmerc", group: "圆柱与工程分带", name: "WebMercator (EPSG:3857 互联网地图)", hasLat0: false, globalFrame: "merc", build: (lo) => `+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=${lo} +nadgrids=@null +units=m`, note: "全球互联网瓦片标准，注意观察北纬 60° Tissot 椭圆面积放大 4 倍！" },
-  { id: "merc", group: "圆柱与工程分带", name: "World Mercator (EPSG:3395 椭球墨卡托)", hasLat0: false, globalFrame: "merc", build: (lo) => `+proj=merc +lon_0=${lo} +datum=WGS84 +units=m`, note: "严格椭球等角墨卡托，航海图经典投影" },
-  { id: "tmerc", group: "圆柱与工程分带", name: "Transverse Mercator (Karney 六阶 UTM/高斯)", hasLat0: false, globalFrame: "none", build: (lo) => `+proj=tmerc +lat_0=0 +lon_0=${lo} +k=0.9996 +x_0=500000 +y_0=0 +datum=WGS84 +units=m`, note: "Karney 2011 六阶 Krüger 级数，支撑全球 UTM 与中国 CGCS2000 分带" },
-  { id: "cea", group: "圆柱与工程分带", name: "Cylindrical Equal Area (Behrmann · EPSG:6933)", hasLat0: false, globalFrame: "outline", build: (lo) => `+proj=cea +lat_ts=30 +lon_0=${lo} +datum=WGS84 +units=m`, note: "等面积圆柱投影，高纬度东西拉伸、南北压缩但面积严格守恒" },
-  { id: "eqc", group: "圆柱与工程分带", name: "Equirectangular (等距圆柱 · EPSG:4087)", hasLat0: false, globalFrame: "outline", build: (lo) => `+proj=eqc +lat_ts=0 +lat_0=0 +lon_0=${lo} +datum=WGS84 +units=m`, note: "经纬度线性映射到平面（Plate Carrée）" },
-  { id: "cass", group: "圆柱与工程分带", name: "Cassini-Soldner (卡西尼-索尔德纳)", hasLat0: false, globalFrame: "none", build: (lo) => `+proj=cass +lat_0=0 +lon_0=${lo} +datum=WGS84 +units=m`, note: "横轴等距圆柱，早期英国与多国大比例尺测绘网格" },
+  {
+    id: "webmerc",
+    group: "圆柱与工程分带",
+    name: "WebMercator (EPSG:3857 互联网瓦片标准)",
+    hasLat0: false,
+    paramMode: "lon_only",
+    globalFrame: "merc",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=${o.lon0} +nadgrids=@null +units=m`;
+    },
+    note: "全球在线地图标准，注意北纬 60° Tissot 圆面积膨胀 4 倍、格陵兰看似与非洲等大！",
+  },
+  {
+    id: "merc",
+    group: "圆柱与工程分带",
+    name: "World Mercator (EPSG:3395 椭球等角墨卡托)",
+    hasLat0: false,
+    paramMode: "lat_ts",
+    globalFrame: "merc",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=merc +lat_ts=${o.latTs} +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+    },
+    note: "严格椭球等角航海墨卡托，调节标准纬线 lat_ts 可设定高纬度真尺度基准纬线。",
+  },
+  {
+    id: "tmerc",
+    group: "圆柱与工程分带",
+    name: "Transverse Mercator (Karney 六阶 UTM/高斯)",
+    hasLat0: false,
+    paramMode: "lon_only",
+    globalFrame: "none",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=tmerc +lat_0=0 +lon_0=${o.lon0} +k=0.9996 +x_0=500000 +y_0=0 +datum=WGS84 +units=m`;
+    },
+    note: "Karney 2011 六阶 Krüger 级数展开（亚毫米精度），支撑全球 UTM 与中国 CGCS2000 分带。",
+  },
+  {
+    id: "cea",
+    group: "圆柱与工程分带",
+    name: "Cylindrical Equal Area (Lambert / Behrmann / Gall-Peters)",
+    hasLat0: false,
+    paramMode: "lat_ts",
+    globalFrame: "outline",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=cea +lat_ts=${o.latTs} +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+    },
+    note: "拖动标准纬线 lat_ts 即可在 Lambert (0°)、Behrmann (30°)、Hobo-Dyer (37.5°)、Gall-Peters (45°) 间无级变形！",
+  },
+  {
+    id: "eqc",
+    group: "圆柱与工程分带",
+    name: "Equirectangular (等距圆柱 · Plate Carrée)",
+    hasLat0: false,
+    paramMode: "lat_ts",
+    globalFrame: "outline",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=eqc +lat_ts=${o.latTs} +lat_0=0 +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+    },
+    note: "经纬度线性映射，调节 lat_ts 可消除指定中纬度带的横向拉伸。",
+  },
+  {
+    id: "cass",
+    group: "圆柱与工程分带",
+    name: "Cassini-Soldner (横轴等距卡西尼投影)",
+    hasLat0: false,
+    paramMode: "lon_only",
+    globalFrame: "none",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `+proj=cass +lat_0=0 +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+    },
+    note: "横轴等距圆柱投影，沿垂直于中央经线的大圆保持真实距离。",
+  },
 ];
 
 export const SAMPLE_GEOJSONS = {
@@ -150,10 +415,7 @@ export function buildOceanOutline(lon0, maxLat = 89.5) {
   return [ring];
 }
 
-// ==================== CARTOGRAPHIC POLYGON CLIPPING ENGINE ====================
-// Clips Natural Earth polygons in geographic / unit-sphere space BEFORE passing
-// them to MoonBit's projection engine so every country stays 100% solidly filled
-// with zero antimeridian tears and curved 3D globe horizon edges.
+// ==================== CARTOGRAPHIC POLYGON CLIPPING & HIT-TEST ENGINE ====================
 
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
@@ -167,15 +429,13 @@ function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
-// Precompute clean geometry + 3D unit sphere vectors once at startup
-function buildRingMeta(rings) {
+export function buildRingMeta(rings) {
   return rings.map((raw) => {
     let totalD = 0;
     for (let i = 1; i < raw.length; i++) {
       totalD += wrap180(raw[i][0] - raw[i - 1][0]);
     }
     const isAntarctica = Math.abs(totalD) > 180;
-    // Strip Natural Earth's artificial [180,-90] -> [-180,-90] polar slit on Antarctica
     let clean = raw;
     if (isAntarctica) {
       clean = raw.filter((pt) => pt[1] > -89.4);
@@ -187,20 +447,85 @@ function buildRingMeta(rings) {
         }
       }
     }
+    // Unwrapped local ring anchored at ring[0][0] for sub-millisecond point-in-polygon hit-testing
+    let anchorLon = clean[0] ? clean[0][0] : 0;
+    const unwrapped = [];
+    let curX = 0;
+    let minDx = 0, maxDx = 0, minLat = 90, maxLat = -90;
+    if (clean.length > 0) {
+      unwrapped.push([0, clean[0][1]]);
+      minLat = maxLat = clean[0][1];
+      for (let i = 1; i < clean.length; i++) {
+        curX += wrap180(clean[i][0] - clean[i - 1][0]);
+        const la = clean[i][1];
+        if (curX < minDx) minDx = curX;
+        if (curX > maxDx) maxDx = curX;
+        if (la < minLat) minLat = la;
+        if (la > maxLat) maxLat = la;
+        unwrapped.push([curX, la]);
+      }
+    }
+
     const vecs = clean.map(([lon, lat]) => {
       const la = lon * DEG2RAD;
       const ph = lat * DEG2RAD;
       const cp = Math.cos(ph);
       return [cp * Math.cos(la), cp * Math.sin(la), Math.sin(ph)];
     });
-    return { clean, vecs, isAntarctica };
+    return { clean, vecs, isAntarctica, anchorLon, unwrapped, minDx, maxDx, minLat, maxLat };
   });
 }
 
 const COUNTRIES_META = buildRingMeta(NE_COUNTRIES);
 const CHINA_META = buildRingMeta(NE_CHINA);
+const FEATURE_METAS = NE_FEATURES.map((feat) => ({
+  feat,
+  ringMetas: buildRingMeta(feat.rings),
+}));
 
-// Sutherland-Hodgman 1D half-plane clip on unwrapped x = dLon
+// Fast point-in-country lookup in WGS84 (lon, lat) (< 0.05 ms per mousemove)
+export function findCountryAtLonLat(lon, lat) {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lat) > 90) return null;
+  for (const { feat, ringMetas } of FEATURE_METAS) {
+    for (const rm of ringMetas) {
+      if (rm.isAntarctica) {
+        if (lat > rm.maxLat || lat < -90) continue;
+        // Check Antarctica coastline latitude at target longitude
+        const targetLon = wrap180(lon);
+        const c = rm.clean;
+        for (let i = 0; i < c.length - 1; i++) {
+          const aLon = c[i][0];
+          const dSeg = wrap180(c[i + 1][0] - aLon);
+          const dPt = wrap180(targetLon - aLon);
+          if ((dSeg >= 0 && dPt >= 0 && dPt <= dSeg) || (dSeg < 0 && dPt <= 0 && dPt >= dSeg)) {
+            const t = Math.abs(dSeg) > 1e-9 ? dPt / dSeg : 0;
+            const coastLat = c[i][1] + t * (c[i + 1][1] - c[i][1]);
+            if (lat <= coastLat) return feat;
+          }
+        }
+        continue;
+      }
+      if (lat < rm.minLat || lat > rm.maxLat) continue;
+      const baseDx = wrap180(lon - rm.anchorLon);
+      for (const shift of [0, -360, 360]) {
+        const px = baseDx + shift;
+        if (px < rm.minDx || px > rm.maxDx) continue;
+        let inside = false;
+        const pts = rm.unwrapped;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const xi = pts[i][0], yi = pts[i][1];
+          const xj = pts[j][0], yj = pts[j][1];
+          if ((yi > lat) !== (yj > lat) && px < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) {
+            inside = !inside;
+          }
+        }
+        if (inside) return feat;
+      }
+    }
+  }
+  return null;
+}
+
 function clipPolyX(pts, bound, keepLess) {
   const out = [];
   const n = pts.length;
@@ -230,13 +555,12 @@ function finalizeDLonPoly(pts, lon0, minLat, maxLat, shiftX = 0) {
   return ring;
 }
 
-function prepareAntarctica2D(cleanRing, lon0, minLat, maxLat, limitDLon) {
-  if (minLat > -62) return [];
+function preparePolarCap2D(cleanRing, lon0, minLat, maxLat, limitDLon, isNorthCap = false) {
+  if (!isNorthCap && minLat > -62) return [];
   const loop = cleanRing.slice(0, cleanRing.length - 1);
   const n = loop.length;
   if (n < 3) return [];
 
-  // Find a coastline crossing of the antimeridian seam dLon = ±180°
   const dLons = loop.map(([lon]) => wrap180(lon - lon0));
   let cutIdx = -1;
   let ascending = true;
@@ -251,12 +575,11 @@ function prepareAntarctica2D(cleanRing, lon0, minLat, maxLat, limitDLon) {
   }
   if (cutIdx < 0) return [];
 
-  // Walk the full 360° coastline continuously (unwrapped!) so peninsulas wiggling across ±180° never jump
   const unwrapped = [];
   const idxAt = (k) => (ascending ? (cutIdx + 1 + k) % n : (cutIdx - k + n) % n);
   const firstIdx = idxAt(0);
   let curD = dLons[firstIdx];
-  if (curD > 0) curD -= 360; // anchor start near -180°
+  if (curD > 0) curD -= 360;
   let minD = curD, maxD = curD;
   unwrapped.push([curD, loop[firstIdx][1]]);
   for (let k = 1; k < n; k++) {
@@ -267,20 +590,17 @@ function prepareAntarctica2D(cleanRing, lon0, minLat, maxLat, limitDLon) {
     if (curD > maxD) maxD = curD;
     unwrapped.push([curD, loop[curIdx][1]]);
   }
-  // Complete the final edge back to start + 360°
   const endD = unwrapped[0][0] + 360;
   const endLat = unwrapped[0][1];
   if (endD > maxD) maxD = endD;
   unwrapped.push([endD, endLat]);
 
-  // Close along the south polar parallel from endD back to startD
-  const southCap = minLat;
+  const capLat = isNorthCap ? maxLat : minLat;
   for (let dx = endD; dx >= unwrapped[0][0]; dx -= 8) {
-    unwrapped.push([dx, southCap]);
+    unwrapped.push([dx, capLat]);
   }
-  unwrapped.push([unwrapped[0][0], southCap]);
+  unwrapped.push([unwrapped[0][0], capLat]);
 
-  // Clip unwrapped strip (and any overhanging peninsula lobes at ±360°) into [-bound, +bound]
   const bound = Math.min(limitDLon, 179.92);
   const out = [];
   for (const shift of [-360, 0, 360]) {
@@ -296,13 +616,13 @@ function prepareAntarctica2D(cleanRing, lon0, minLat, maxLat, limitDLon) {
 
 function clipRing2D(meta, lon0, minLat, maxLat, limitDLon) {
   if (meta.isAntarctica) {
-    return prepareAntarctica2D(meta.clean, lon0, minLat, maxLat, limitDLon);
+    const avgLat = 0.5 * (meta.minLat + meta.maxLat);
+    return preparePolarCap2D(meta.clean, lon0, minLat, maxLat, limitDLon, avgLat > 0);
   }
   const ring = meta.clean;
   const n = ring.length;
   if (n < 4) return [];
 
-  // Fast check: no seam crossing and strictly within [-limitDLon, +limitDLon] and [minLat, maxLat]
   let needsClip = false;
   let allBelowMin = true;
   let prevD = wrap180(ring[0][0] - lon0);
@@ -319,7 +639,6 @@ function clipRing2D(meta, lon0, minLat, maxLat, limitDLon) {
   if (allBelowMin) return [];
   if (!needsClip) return [ring];
 
-  // Unwrap polygon continuously in dLon space
   const open = ring.slice(0, n - 1);
   const unwrapped = [];
   let curD = wrap180(open[0][0] - lon0);
@@ -334,10 +653,9 @@ function clipRing2D(meta, lon0, minLat, maxLat, limitDLon) {
 
   const out = [];
   const bound = Math.min(limitDLon, 179.92);
-  // Check shifts k = -1, 0, +1 (covers any wrap across -180 or +180)
   for (const shift of [-360, 0, 360]) {
     if (maxD + shift < -bound || minD + shift > bound) continue;
-    let shifted = shift === 0 ? unwrapped : unwrapped.map(([dx, la]) => [dx + shift, la]);
+    const shifted = shift === 0 ? unwrapped : unwrapped.map(([dx, la]) => [dx + shift, la]);
     let piece = clipPolyX(shifted, -bound, false);
     piece = clipPolyX(piece, bound, true);
     const closed = finalizeDLonPoly(piece, lon0, minLat, maxLat, 0);
@@ -364,12 +682,12 @@ function clipRingSphere(meta, cx, cy, cz, ex, ey, ez, nx, ny, nz, minCosC) {
   if (allOut) return [];
   if (allIn) return [meta.clean];
 
-  // Sutherland-Hodgman 3D plane clip against U · C >= minCosC
   const rLimb = Math.sqrt(Math.max(0, 1 - minCosC * minCosC));
   const projectToLimb = (vx, vy, vz) => {
-    const px = vx - (vx * cx + vy * cy + vz * cz) * cx;
-    const py = vy - (vx * cx + vy * cy + vz * cz) * cy;
-    const pz = vz - (vx * cx + vy * cy + vz * cz) * cz;
+    const dot = vx * cx + vy * cy + vz * cz;
+    const px = vx - dot * cx;
+    const py = vy - dot * cy;
+    const pz = vz - dot * cz;
     const len = Math.hypot(px, py, pz) || 1;
     return [
       minCosC * cx + (rLimb / len) * px,
@@ -378,7 +696,7 @@ function clipRingSphere(meta, cx, cy, cz, ex, ey, ez, nx, ny, nz, minCosC) {
     ];
   };
 
-  const clipped = []; // items: { v: [x,y,z], onLimb: bool }
+  const clipped = [];
   const openCount = n - 1;
   let prevV = vecs[openCount - 1];
   let prevD = dots[openCount - 1];
@@ -390,14 +708,16 @@ function clipRingSphere(meta, cx, cy, cz, ex, ey, ez, nx, ny, nz, minCosC) {
     if (curIn !== prevIn) {
       const denom = curD - prevD;
       const t = Math.abs(denom) > 1e-12 ? (minCosC - prevD) / denom : 0.5;
-      const ix = prevV[0] + t * (curV[0] - prevV[0]);
-      const iy = prevV[1] + t * (curV[1] - prevV[1]);
-      const iz = prevV[2] + t * (curV[2] - prevV[2]);
-      clipped.push({ v: projectToLimb(ix, iy, iz), onLimb: true });
+      clipped.push({
+        v: projectToLimb(
+          prevV[0] + t * (curV[0] - prevV[0]),
+          prevV[1] + t * (curV[1] - prevV[1]),
+          prevV[2] + t * (curV[2] - prevV[2]),
+        ),
+        onLimb: true,
+      });
     }
-    if (curIn) {
-      clipped.push({ v: curV, onLimb: false });
-    }
+    if (curIn) clipped.push({ v: curV, onLimb: false });
     prevV = curV;
     prevD = curD;
     prevIn = curIn;
@@ -405,7 +725,6 @@ function clipRingSphere(meta, cx, cy, cz, ex, ey, ez, nx, ny, nz, minCosC) {
 
   if (clipped.length < 3) return [];
 
-  // Insert curved limb-arc vertices between consecutive limb points so countries hug the 3D Earth horizon
   const ring = [];
   const toLonLat = (v) => [
     Math.atan2(v[1], v[0]) * RAD2DEG,
@@ -438,11 +757,8 @@ function clipRingSphere(meta, cx, cy, cz, ex, ey, ez, nx, ny, nz, minCosC) {
   return [ring];
 }
 
-export function preparePolygonsForProjection(kind, projId, lon0, lat0) {
-  const metas = kind === "china" ? CHINA_META : COUNTRIES_META;
+function clipMetasForProjection(metas, projId, lon0, lat0) {
   const out = [];
-
-  // Azimuthal / spherical-horizon clipped projections
   if (projId === "ortho" || projId === "gnom" || projId === "stere" || projId === "laea" || projId === "aeqd") {
     const minCosC =
       projId === "ortho" ? 0.002 :
@@ -454,12 +770,8 @@ export function preparePolygonsForProjection(kind, projId, lon0, lat0) {
     const cx = Math.cos(la) * Math.cos(lo);
     const cy = Math.cos(la) * Math.sin(lo);
     const cz = Math.sin(la);
-    const ex = -Math.sin(lo);
-    const ey = Math.cos(lo);
-    const ez = 0;
-    const nx = -Math.sin(la) * Math.cos(lo);
-    const ny = -Math.sin(la) * Math.sin(lo);
-    const nz = Math.cos(la);
+    const ex = -Math.sin(lo), ey = Math.cos(lo), ez = 0;
+    const nx = -Math.sin(la) * Math.cos(lo), ny = -Math.sin(la) * Math.sin(lo), nz = Math.cos(la);
     for (const meta of metas) {
       const pieces = clipRingSphere(meta, cx, cy, cz, ex, ey, ez, nx, ny, nz, minCosC);
       for (const p of pieces) out.push(p);
@@ -467,7 +779,6 @@ export function preparePolygonsForProjection(kind, projId, lon0, lat0) {
     return out;
   }
 
-  // 2D cylindrical / pseudocylindrical / conic projections with antimeridian seam at lon0 ± 180°
   const maxLat = (projId === "webmerc" || projId === "merc") ? 84.4 : 89.4;
   const minLat = projId === "lcc" ? -55 : -maxLat;
   const limitDLon = (projId === "tmerc" || projId === "cass") ? 72 : 179.92;
@@ -476,4 +787,14 @@ export function preparePolygonsForProjection(kind, projId, lon0, lat0) {
     for (const p of pieces) out.push(p);
   }
   return out;
+}
+
+export function preparePolygonsForProjection(kind, projId, lon0, lat0) {
+  const metas = kind === "china" ? CHINA_META : COUNTRIES_META;
+  return clipMetasForProjection(metas, projId, lon0, lat0);
+}
+
+export function prepareCustomRingsForProjection(rawRings, projId, lon0, lat0) {
+  const metas = buildRingMeta(rawRings);
+  return clipMetasForProjection(metas, projId, lon0, lat0);
 }

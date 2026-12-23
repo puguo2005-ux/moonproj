@@ -7,6 +7,10 @@ import {
 }
 
 // Values
+pub fn format_dms(Double, Bool, precision? : Int32) -> String
+
+pub fn parse_dms(String) -> Double raise @types.ProjError
+
 pub fn parse_proj(String) -> ProjParams raise @types.ProjError
 
 pub fn tokenize_proj(String) -> Map[String, String] raise @types.ProjError
