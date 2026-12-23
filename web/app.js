@@ -1,21 +1,63 @@
 import * as moonproj from "./vendor/moonproj.js";
 import {
-  WORLD_LANDMASSES,
-  CHINA_OUTLINE,
   MAJOR_CITIES,
   PROJECTION_CATALOG,
   SAMPLE_GEOJSONS,
-  densifyPolyline,
   buildGraticule,
+  buildOceanOutline,
+  preparePolygonsForProjection,
 } from "./world_data.js";
 
-// Pre-densify vector datasets once so curves stay razor-sharp in all 21 projections & 3D globe
-const DENSE_WORLD = WORLD_LANDMASSES.map((ring) => densifyPolyline(ring, 2.5));
-const DENSE_CHINA = [densifyPolyline(CHINA_OUTLINE, 1.5)];
-const GRATICULE = buildGraticule(30, 30, 3);
-const WORLD_JSON = JSON.stringify(DENSE_WORLD);
-const CHINA_JSON = JSON.stringify(DENSE_CHINA);
-const GRAT_JSON = JSON.stringify(GRATICULE);
+// Prebuilt graticule (30° grid + Equator + Tropics/Polar Circles)
+const GRAT = buildGraticule(30, 30, 3);
+const GRAT_REG_JSON = JSON.stringify(GRAT.regular);
+const GRAT_EQ_JSON = JSON.stringify(GRAT.equator);
+const GRAT_SPEC_JSON = JSON.stringify(GRAT.specials);
+
+// Subtle deterministic starfield for 3D Orthographic globe space background
+const STARS = Array.from({ length: 110 }, (_, i) => ({
+  u: ((i * 73.137) % 100) / 100,
+  v: ((i * 41.913 + 17.3) % 100) / 100,
+  r: 0.6 + ((i * 19) % 10) * 0.11,
+  a: 0.18 + ((i * 31) % 10) * 0.055,
+}));
+
+const MAP_THEMES = {
+  dark: {
+    canvasBg: ["#0d1b33", "#050a14"],
+    oceanGrad: ["#163861", "#0c203c", "#071326"],
+    oceanStroke: "rgba(56, 189, 248, 0.58)",
+    oceanGlow: "rgba(56, 189, 248, 0.32)",
+    landFill: "rgba(42, 82, 122, 0.90)",
+    landStroke: "rgba(165, 208, 245, 0.52)",
+    chinaFill: "rgba(56, 189, 248, 0.34)",
+    chinaStroke: "#38bdf8",
+    gratReg: "rgba(148, 163, 184, 0.16)",
+    gratEq: "rgba(56, 189, 248, 0.38)",
+    gratSpec: "rgba(245, 158, 11, 0.24)",
+    labelFill: "#f8fafc",
+    labelHalo: "rgba(5, 10, 20, 0.88)",
+    cityDot: "#38bdf8",
+    stars: true,
+  },
+  light: {
+    canvasBg: ["#dbeafe", "#bfdbfe"],
+    oceanGrad: ["#e0f2fe", "#bae6fd", "#93c5fd"],
+    oceanStroke: "rgba(14, 116, 144, 0.65)",
+    oceanGlow: "rgba(14, 165, 233, 0.2)",
+    landFill: "#f5f0e1",
+    landStroke: "#8b9aa8",
+    chinaFill: "rgba(245, 158, 11, 0.30)",
+    chinaStroke: "#d97706",
+    gratReg: "rgba(30, 58, 138, 0.14)",
+    gratEq: "rgba(2, 132, 199, 0.45)",
+    gratSpec: "rgba(180, 83, 9, 0.28)",
+    labelFill: "#0f172a",
+    labelHalo: "rgba(248, 250, 252, 0.92)",
+    cityDot: "#0284c7",
+    stars: false,
+  },
+};
 
 const $ = (id) => document.getElementById(id);
 
@@ -27,11 +69,7 @@ function parseRes(jsonStr) {
 const statusEl = $("engineStatus");
 try {
   const probe = parseRes(moonproj.transform_point_json("EPSG:4326", "EPSG:32650", 116.3974, 39.9093));
-  if (probe.ok) {
-    statusEl.textContent = "MoonBit Ready · 208 Tests ✓";
-  } else {
-    statusEl.textContent = "Engine Error";
-  }
+  statusEl.textContent = probe.ok ? "MoonBit Ready · 208 Tests ✓" : "Engine Error";
 } catch (err) {
   statusEl.textContent = "Load Failed";
   console.error(err);
@@ -83,34 +121,51 @@ function computeBounds(lineGroups) {
   return [minX, minY, maxX, maxY];
 }
 
-function drawProjectedLines(ctx, lines, toScreen, strokeStyle, fillStyle, lineWidth, maxJumpPx) {
+// Smart polygon/polyline renderer:
+// - Never fills across antimeridian or back-hemisphere breaks (zero horizontal fill tears!)
+// - Always strokes every valid continuous segment cleanly.
+function drawProjectedPolygons(ctx, lines, toScreen, strokeStyle, fillStyle, lineWidth, maxJumpPx) {
   ctx.strokeStyle = strokeStyle;
   ctx.lineWidth = lineWidth;
+  ctx.lineJoin = "round";
   for (const line of lines) {
+    let hasBreak = false;
+    let validCount = 0;
     let penDown = false;
     let prevSx = 0, prevSy = 0;
     ctx.beginPath();
     for (const pt of line) {
       if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) {
+        if (validCount > 0) hasBreak = true;
         penDown = false;
         continue;
       }
       const [sx, sy] = toScreen(pt[0], pt[1]);
-      if (!penDown || Math.hypot(sx - prevSx, sy - prevSy) > maxJumpPx) {
+      if (!penDown) {
         ctx.moveTo(sx, sy);
         penDown = true;
+      } else if (Math.hypot(sx - prevSx, sy - prevSy) > maxJumpPx) {
+        hasBreak = true;
+        ctx.moveTo(sx, sy);
       } else {
         ctx.lineTo(sx, sy);
       }
+      validCount++;
       prevSx = sx;
       prevSy = sy;
     }
-    if (fillStyle) {
+    if (fillStyle && validCount >= 3 && !hasBreak) {
       ctx.fillStyle = fillStyle;
       ctx.fill();
     }
-    ctx.stroke();
+    if (strokeStyle && validCount >= 2) {
+      ctx.stroke();
+    }
   }
+}
+
+function drawProjectedLines(ctx, lines, toScreen, strokeStyle, lineWidth, maxJumpPx) {
+  drawProjectedPolygons(ctx, lines, toScreen, strokeStyle, null, lineWidth, maxJumpPx);
 }
 
 // ==================== TAB 1: MAP & GLOBE STUDIO ====================
@@ -145,6 +200,8 @@ const studioState = {
   projId: "ortho",
   lon0: 105,
   lat0: 32,
+  zoom: 1.0,
+  theme: "dark",
   probeLon: 116.3974,
   probeLat: 39.9093,
   autoSpin: false,
@@ -186,52 +243,80 @@ function updateProbeCard() {
 function renderStudio() {
   const t0 = performance.now();
   const { item, spec } = currentProjSpec();
+  const pal = MAP_THEMES[studioState.theme];
+
   $("activeProjStr").textContent = spec;
   $("projNote").textContent = item.note;
-  $("hudProj").textContent = `${item.id} · lon_0=${studioState.lon0}°${item.hasLat0 ? ` lat_0=${studioState.lat0}°` : ""}`;
-  $("hudHint").textContent = item.hasLat0
-    ? "🖱️ 拖动旋转视角 · 点击任意处探测 Tissot 变形"
-    : "🖱️ 左右拖动调节中央经线 · 点击任意处探测 Tissot 变形";
+  $("hudProj").textContent = `${item.id} · lon_0=${studioState.lon0}°${item.hasLat0 ? ` lat_0=${studioState.lat0}°` : ""} · ${studioState.zoom.toFixed(1)}×`;
+  $("zoomVal").textContent = `${studioState.zoom.toFixed(1)}×`;
   $("lat0Field").style.opacity = item.hasLat0 ? "1" : "0.4";
   $("lat0Slider").disabled = !item.hasLat0;
 
   const canvas = $("mapCanvas");
-  const { ctx, w, h } = setupCanvas(canvas, 560);
-  ctx.clearRect(0, 0, w, h);
+  const { ctx, w, h } = setupCanvas(canvas, 580);
+
+  // Canvas backdrop gradient + optional starfield
+  const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, 30, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+  bgGrad.addColorStop(0, pal.canvasBg[0]);
+  bgGrad.addColorStop(1, pal.canvasBg[1]);
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  if (pal.stars && item.id === "ortho") {
+    for (const s of STARS) {
+      ctx.beginPath();
+      ctx.arc(s.u * w, s.v * h, s.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(226, 232, 240, ${s.a})`;
+      ctx.fill();
+    }
+  }
 
   const showGrat = $("chkGraticule").checked;
   const showTissot = $("chkTissot").checked;
   const showChina = $("chkChina").checked;
   const showCities = $("chkCities").checked;
 
-  const worldRes = parseRes(moonproj.project_polylines_json(spec, WORLD_JSON));
-  const worldLines = worldRes.ok ? worldRes.lines : [];
-  const gratLines = showGrat ? (parseRes(moonproj.project_polylines_json(spec, GRAT_JSON)).lines || []) : [];
-  const chinaLines = showChina ? (parseRes(moonproj.project_polylines_json(spec, CHINA_JSON)).lines || []) : [];
+  const clippedCountries = preparePolygonsForProjection("countries", item.id, studioState.lon0, studioState.lat0);
+  const countriesRes = parseRes(moonproj.project_polylines_json(spec, JSON.stringify(clippedCountries)));
+  const countryLines = countriesRes.ok ? countriesRes.lines : [];
+  const chinaLines = showChina
+    ? (parseRes(moonproj.project_polylines_json(spec, JSON.stringify(preparePolygonsForProjection("china", item.id, studioState.lon0, studioState.lat0)))).lines || [])
+    : [];
+  const gratReg = showGrat ? (parseRes(moonproj.project_polylines_json(spec, GRAT_REG_JSON)).lines || []) : [];
+  const gratEq = showGrat ? (parseRes(moonproj.project_polylines_json(spec, GRAT_EQ_JSON)).lines || []) : [];
+  const gratSpec = showGrat ? (parseRes(moonproj.project_polylines_json(spec, GRAT_SPEC_JSON)).lines || []) : [];
+
+  let oceanOutlineLines = [];
+  if (item.globalFrame === "outline" || item.globalFrame === "merc") {
+    const maxLat = item.globalFrame === "merc" ? 84.5 : 89.5;
+    const outlineJson = JSON.stringify(buildOceanOutline(studioState.lon0, maxLat));
+    oceanOutlineLines = parseRes(moonproj.project_polylines_json(spec, outlineJson)).lines || [];
+  }
 
   let bounds;
   if (item.id === "ortho") {
     const R = 6378137.0;
-    bounds = [-R * 1.06, -R * 1.06, R * 1.06, R * 1.06];
+    bounds = [-R * 1.05, -R * 1.05, R * 1.05, R * 1.05];
   } else if (item.id === "gnom" || item.id === "tmerc" || item.id === "cass") {
-    bounds = [-1.4e7, -1.0e7, 1.4e7, 1.0e7];
+    bounds = [-1.35e7, -9.5e6, 1.35e7, 9.5e6];
   } else if (item.id === "webmerc" || item.id === "merc") {
     bounds = [-2.01e7, -1.65e7, 2.01e7, 1.65e7];
   } else if (item.id === "aea" || item.id === "lcc" || item.id === "eqdc") {
-    bounds = [-1.1e7, -3.0e6, 1.1e7, 1.05e7];
+    bounds = [-1.05e7, -2.5e6, 1.05e7, 1.02e7];
   } else if (item.id === "stere") {
-    bounds = [-1.35e7, -1.35e7, 1.35e7, 1.35e7];
+    bounds = [-1.3e7, -1.3e7, 1.3e7, 1.3e7];
   } else {
-    bounds = computeBounds([worldLines, gratLines]);
+    bounds = computeBounds([oceanOutlineLines, countryLines, gratReg]);
   }
 
   const [minX, minY, maxX, maxY] = bounds;
   const padX = 24;
   const padTop = 44;
-  const padBottom = 22;
+  const padBottom = 20;
   const spanX = Math.max(maxX - minX, 1);
   const spanY = Math.max(maxY - minY, 1);
-  const scale = Math.min((w - padX * 2) / spanX, (h - padTop - padBottom) / spanY);
+  const baseScale = Math.min((w - padX * 2) / spanX, (h - padTop - padBottom) / spanY);
+  const scale = baseScale * studioState.zoom;
   const cx = w * 0.5;
   const cy = padTop + (h - padTop - padBottom) * 0.5;
   const midX = 0.5 * (minX + maxX);
@@ -240,58 +325,85 @@ function renderStudio() {
   const fromScreen = (sx, sy) => [midX + (sx - cx) / scale, midY - (sy - cy) / scale];
   studioState.lastViewport = { toScreen, fromScreen, spec };
 
-  // Atmospheric globe sphere for Orthographic 3D globe
+  const projWidthPx = spanX * scale;
+  const maxJump = projWidthPx * 0.35;
+
+  // 1. Ocean Sphere / Projection Outline Backdrop
   if (item.id === "ortho") {
     const Rpx = 6378137.0 * scale;
-    const grad = ctx.createRadialGradient(cx - Rpx * 0.25, cy - Rpx * 0.25, Rpx * 0.08, cx, cy, Rpx * 1.05);
-    grad.addColorStop(0, "#16355c");
-    grad.addColorStop(0.7, "#0b1c36");
-    grad.addColorStop(1, "#061022");
+    const grad = ctx.createRadialGradient(cx - Rpx * 0.28, cy - Rpx * 0.28, Rpx * 0.06, cx, cy, Rpx * 1.04);
+    grad.addColorStop(0, pal.oceanGrad[0]);
+    grad.addColorStop(0.68, pal.oceanGrad[1]);
+    grad.addColorStop(1, pal.oceanGrad[2]);
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, Rpx, 0, Math.PI * 2);
     ctx.fillStyle = grad;
     ctx.fill();
     ctx.lineWidth = 1.8;
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
-    ctx.shadowColor = "rgba(56, 189, 248, 0.45)";
-    ctx.shadowBlur = 22;
+    ctx.strokeStyle = pal.oceanStroke;
+    ctx.shadowColor = pal.oceanGlow;
+    ctx.shadowBlur = 24;
     ctx.stroke();
+    ctx.restore();
+  } else if (oceanOutlineLines.length > 0) {
+    const grad = ctx.createRadialGradient(cx, cy - h * 0.1, 20, cx, cy, projWidthPx * 0.6);
+    grad.addColorStop(0, pal.oceanGrad[0]);
+    grad.addColorStop(0.7, pal.oceanGrad[1]);
+    grad.addColorStop(1, pal.oceanGrad[2]);
+    ctx.save();
+    ctx.shadowColor = pal.oceanGlow;
+    ctx.shadowBlur = 16;
+    drawProjectedPolygons(ctx, oceanOutlineLines, toScreen, pal.oceanStroke, grad, 1.5, projWidthPx * 1.5);
     ctx.restore();
   }
 
-  const projWidthPx = spanX * scale;
-  const maxJump = item.id === "ortho" ? projWidthPx * 0.38 : projWidthPx * 0.38;
-
-  // Graticules
+  // 2. Graticules (30° grid + Equator + Tropics/Polar Circles)
   if (showGrat) {
-    drawProjectedLines(ctx, gratLines, toScreen, "rgba(148, 163, 184, 0.17)", null, 0.9, maxJump);
+    drawProjectedLines(ctx, gratReg, toScreen, pal.gratReg, 0.85, maxJump);
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    drawProjectedLines(ctx, gratEq, toScreen, pal.gratEq, 1.1, maxJump);
+    ctx.setLineDash([2, 4]);
+    drawProjectedLines(ctx, gratSpec, toScreen, pal.gratSpec, 0.9, maxJump);
+    ctx.restore();
   }
 
-  // World Landmasses
-  drawProjectedLines(ctx, worldLines, toScreen, "rgba(148, 163, 184, 0.65)", "rgba(30, 58, 95, 0.62)", 1.1, maxJump);
+  // 3. Real 177-Country Natural Earth 1:110m Landmasses & Borders
+  // Subtle continental terrain gradient + crisp border stroke
+  const landGrad = ctx.createLinearGradient(0, padTop, 0, h - padBottom);
+  if (studioState.theme === "dark") {
+    landGrad.addColorStop(0, "rgba(54, 102, 148, 0.92)");
+    landGrad.addColorStop(0.5, "rgba(42, 84, 126, 0.92)");
+    landGrad.addColorStop(1, "rgba(35, 72, 112, 0.92)");
+  } else {
+    landGrad.addColorStop(0, "#f7f3e3");
+    landGrad.addColorStop(0.5, "#efe8d2");
+    landGrad.addColorStop(1, "#e7dfc6");
+  }
+  drawProjectedPolygons(ctx, countryLines, toScreen, pal.landStroke, landGrad, 0.85, maxJump);
 
-  // Highlighted China border
+  // 4. Highlighted China (Mainland + Taiwan + Hainan from Natural Earth)
   if (showChina) {
-    drawProjectedLines(ctx, chinaLines, toScreen, "#38bdf8", "rgba(56, 189, 248, 0.24)", 1.7, maxJump);
+    drawProjectedPolygons(ctx, chinaLines, toScreen, pal.chinaStroke, pal.chinaFill, 1.65, maxJump);
   }
 
-  // Tissot Indicatrix Ellipses directly computed by MoonBit!
+  // 5. Tissot Indicatrix Ellipses computed live by MoonBit
   if (showTissot) {
-    const radiusM = item.id === "gnom" ? 220000 : 380000;
+    const radiusM = item.id === "gnom" ? 210000 : 360000;
     const tRes = parseRes(moonproj.sample_tissot_grid_json(spec, radiusM));
     if (tRes.ok) {
       for (const el of tRes.ellipses) {
         const areaErr = Math.abs(el.areal_scale - 1.0);
         const angErr = el.omega_deg;
-        let fill = "rgba(52, 211, 153, 0.28)";
-        let stroke = "rgba(52, 211, 153, 0.85)";
+        let fill = "rgba(52, 211, 153, 0.25)";
+        let stroke = "rgba(16, 185, 129, 0.9)";
         if (areaErr > 0.7 || angErr > 35) {
-          fill = "rgba(251, 113, 133, 0.28)";
-          stroke = "rgba(251, 113, 133, 0.85)";
+          fill = "rgba(251, 113, 133, 0.26)";
+          stroke = "rgba(244, 63, 94, 0.9)";
         } else if (areaErr > 0.15 || angErr > 10) {
-          fill = "rgba(245, 158, 11, 0.26)";
-          stroke = "rgba(245, 158, 11, 0.85)";
+          fill = "rgba(245, 158, 11, 0.25)";
+          stroke = "rgba(217, 119, 6, 0.9)";
         }
         ctx.beginPath();
         let valid = true;
@@ -312,47 +424,53 @@ function renderStudio() {
           ctx.fillStyle = fill;
           ctx.fill();
           ctx.strokeStyle = stroke;
-          ctx.lineWidth = 1.0;
+          ctx.lineWidth = 1.05;
           ctx.stroke();
         }
       }
     }
   }
 
-  // Cities with collision-free label placement (avoids HUD, other labels, AND other city dots)
+  // 6. Cities with halo labels and dot+label collision avoidance
   if (showCities) {
-    ctx.font = "11px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.font = "600 11px -apple-system, BlinkMacSystemFont, sans-serif";
     const visibleCities = [];
     const placedBoxes = [];
     for (const c of MAJOR_CITIES) {
       const p = parseRes(moonproj.transform_point_json("EPSG:4326", spec, c.lon, c.lat));
       if (!p.ok || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
       const [sx, sy] = toScreen(p.x, p.y);
-      if (sx < 10 || sx > w - 10 || sy < 40 || sy > h - 10) continue;
+      if (sx < 10 || sx > w - 10 || sy < 42 || sy > h - 10) continue;
       visibleCities.push({ c, sx, sy });
-      placedBoxes.push([sx - 5, sy - 5, sx + 5, sy + 5]);
+      placedBoxes.push([sx - 4, sy - 4, sx + 4, sy + 4]);
     }
     for (const { c, sx, sy } of visibleCities) {
       ctx.beginPath();
       ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
-      ctx.fillStyle = c.name === "北京" ? "#f59e0b" : "#38bdf8";
+      ctx.fillStyle = c.name === "北京" ? "#f59e0b" : pal.cityDot;
       ctx.fill();
+      ctx.strokeStyle = pal.labelHalo;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
 
       const tw = ctx.measureText(c.name).width;
       const candidates = [
-        [sx + 7, sy + 3],
-        [sx - tw - 7, sy + 3],
-        [sx + 7, sy - 8],
-        [sx - tw - 7, sy - 8],
+        [sx + 7, sy + 4],
+        [sx - tw - 7, sy + 4],
+        [sx + 7, sy - 7],
+        [sx - tw - 7, sy - 7],
       ];
       for (const [lx, ly] of candidates) {
-        const box = [lx - 2, ly - 11, lx + tw + 2, ly + 3];
-        if (box[0] < 6 || box[2] > w - 6 || box[1] < 40 || box[3] > h - 6) continue;
+        const box = [lx - 2, ly - 10, lx + tw + 2, ly + 2];
+        if (box[0] < 6 || box[2] > w - 6 || box[1] < 42 || box[3] > h - 6) continue;
         const collides = placedBoxes.some(
-          (b) => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3])
+          (b) => !(box[2] <= b[0] || box[0] >= b[2] || box[3] <= b[1] || box[1] >= b[3])
         );
         if (!collides) {
-          ctx.fillStyle = "rgba(241, 245, 249, 0.92)";
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = pal.labelHalo;
+          ctx.strokeText(c.name, lx, ly);
+          ctx.fillStyle = pal.labelFill;
           ctx.fillText(c.name, lx, ly);
           placedBoxes.push(box);
           break;
@@ -361,25 +479,26 @@ function renderStudio() {
     }
   }
 
-  // Active Probe Marker
+  // 7. Active Probe Marker
   const pMark = parseRes(moonproj.transform_point_json("EPSG:4326", spec, studioState.probeLon, studioState.probeLat));
   if (pMark.ok) {
     const [px, py] = toScreen(pMark.x, pMark.y);
     ctx.beginPath();
-    ctx.arc(px, py, 6.5, 0, Math.PI * 2);
-    ctx.strokeStyle = "#fde047";
-    ctx.lineWidth = 2;
+    ctx.arc(px, py, 7, 0, Math.PI * 2);
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 2.2;
     ctx.stroke();
   }
 
   const dt = performance.now() - t0;
-  $("hudRenderMs").textContent = `MoonBit render: ${dt.toFixed(1)} ms`;
+  $("hudRenderMs").textContent = `177 国 · ${dt.toFixed(1)} ms`;
   updateProbeCard();
 }
 
 // Studio Controls Wiring
 projSelect.addEventListener("change", () => {
   studioState.projId = projSelect.value;
+  studioState.zoom = 1.0;
   if (studioState.projId === "stere" && Math.abs(studioState.lat0) < 60) {
     studioState.lat0 = 90;
     $("lat0Slider").value = 90;
@@ -404,6 +523,26 @@ for (const id of ["chkGraticule", "chkTissot", "chkChina", "chkCities"]) {
   $(id).addEventListener("change", renderStudio);
 }
 
+function setTheme(t) {
+  studioState.theme = t;
+  $("themeDark").classList.toggle("btn-primary", t === "dark");
+  $("themeLight").classList.toggle("btn-primary", t === "light");
+  $("mapCanvas").parentElement.classList.toggle("theme-light", t === "light");
+  const dot = $("legendChinaDot");
+  if (dot) dot.style.background = t === "light" ? "#d97706" : "#38bdf8";
+  renderStudio();
+}
+$("themeDark").addEventListener("click", () => setTheme("dark"));
+$("themeLight").addEventListener("click", () => setTheme("light"));
+
+function setZoom(z) {
+  studioState.zoom = Math.max(0.7, Math.min(6.0, z));
+  renderStudio();
+}
+$("btnZoomIn").addEventListener("click", () => setZoom(studioState.zoom * 1.25));
+$("btnZoomOut").addEventListener("click", () => setZoom(studioState.zoom / 1.25));
+$("btnZoomReset").addEventListener("click", () => setZoom(1.0));
+
 function setView(lo, la) {
   studioState.lon0 = lo;
   studioState.lat0 = la;
@@ -425,9 +564,15 @@ probeCitySelect.addEventListener("change", () => {
   renderStudio();
 });
 
-// Direct Mouse Drag & Click-to-Probe on Map Canvas
+// Direct Mouse Drag, Wheel Zoom, Hover Readout & Click-to-Probe on Map Canvas
 const mapCanvas = $("mapCanvas");
 let dragging = false, dragMoved = false, lastMx = 0, lastMy = 0;
+
+mapCanvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+  setZoom(studioState.zoom * factor);
+}, { passive: false });
 
 mapCanvas.addEventListener("mousedown", (e) => {
   dragging = true;
@@ -439,25 +584,41 @@ mapCanvas.addEventListener("mousedown", (e) => {
 });
 
 window.addEventListener("mousemove", (e) => {
-  if (!dragging) return;
-  const dx = e.clientX - lastMx;
-  const dy = e.clientY - lastMy;
-  if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragMoved = true;
-  lastMx = e.clientX;
-  lastMy = e.clientY;
-  let nextLon = studioState.lon0 - dx * 0.45;
-  while (nextLon > 180) nextLon -= 360;
-  while (nextLon < -180) nextLon += 360;
-  studioState.lon0 = Math.round(nextLon);
-  $("lon0Slider").value = studioState.lon0;
-  $("lon0Val").textContent = `${studioState.lon0}°`;
-  const { item } = currentProjSpec();
-  if (item.hasLat0) {
-    studioState.lat0 = Math.max(-90, Math.min(90, Math.round(studioState.lat0 + dy * 0.4)));
-    $("lat0Slider").value = studioState.lat0;
-    $("lat0Val").textContent = `${studioState.lat0}°`;
+  if (dragging) {
+    const dx = e.clientX - lastMx;
+    const dy = e.clientY - lastMy;
+    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragMoved = true;
+    lastMx = e.clientX;
+    lastMy = e.clientY;
+    const sens = 0.42 / Math.sqrt(studioState.zoom);
+    let nextLon = studioState.lon0 - dx * sens;
+    while (nextLon > 180) nextLon -= 360;
+    while (nextLon < -180) nextLon += 360;
+    studioState.lon0 = Math.round(nextLon);
+    $("lon0Slider").value = studioState.lon0;
+    $("lon0Val").textContent = `${studioState.lon0}°`;
+    const { item } = currentProjSpec();
+    if (item.hasLat0) {
+      studioState.lat0 = Math.max(-90, Math.min(90, Math.round(studioState.lat0 + dy * sens)));
+      $("lat0Slider").value = studioState.lat0;
+      $("lat0Val").textContent = `${studioState.lat0}°`;
+    }
+    renderStudio();
   }
-  renderStudio();
+});
+
+mapCanvas.addEventListener("mousemove", (e) => {
+  if (dragging || !studioState.lastViewport) return;
+  const rect = mapCanvas.getBoundingClientRect();
+  const [mx, my] = studioState.lastViewport.fromScreen(e.clientX - rect.left, e.clientY - rect.top);
+  const inv = parseRes(moonproj.transform_point_json(studioState.lastViewport.spec, "EPSG:4326", mx, my));
+  if (inv.ok && Number.isFinite(inv.x) && Number.isFinite(inv.y) && Math.abs(inv.y) <= 90) {
+    const ns = inv.y >= 0 ? "N" : "S";
+    const ew = inv.x >= 0 ? "E" : "W";
+    $("hudHover").textContent = `鼠标: ${Math.abs(inv.x).toFixed(2)}°${ew}, ${Math.abs(inv.y).toFixed(2)}°${ns} · 点击探测`;
+  } else {
+    $("hudHover").textContent = "拖拽旋转 · 滚轮缩放 · 点击探测 Tissot 变形";
+  }
 });
 
 window.addEventListener("mouseup", () => { dragging = false; });
@@ -558,7 +719,6 @@ function runGridEncode() {
     `BD-09  (百度)  : (${res.bd09_lon.toFixed(6)}, ${res.bd09_lat.toFixed(6)})\n` +
     `推荐 EPSG      : UTM=EPSG:${res.recommended_utm_epsg} | CGCS2000 3°=EPSG:${res.recommended_cgcs2000_epsg}`;
 
-  // 3x3 Geohash Neighbor Grid: [NW, N, NE, W, CENTER, E, SW, S, SE]
   const nb = res.geohash_neighbors;
   const order = [nb[7], nb[0], nb[1], nb[6], res.geohash, nb[2], nb[5], nb[4], nb[3]];
   const labels = ["NW", "N", "NE", "W", "CENTER", "E", "SW", "S", "SE"];
@@ -664,11 +824,19 @@ function renderRoute() {
   $("rAzi").textContent = `${routeRes.geodesic_azi1.toFixed(1)}° / ${routeRes.rhumb_azi.toFixed(1)}°`;
 
   const canvas = $("routeCanvas");
-  const { ctx, w, h } = setupCanvas(canvas, 390);
-  ctx.clearRect(0, 0, w, h);
+  const { ctx, w, h } = setupCanvas(canvas, 400);
+  const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, 20, w * 0.5, h * 0.5, w * 0.65);
+  bg.addColorStop(0, "#0f2342");
+  bg.addColorStop(1, "#050b16");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
 
-  const worldLines = parseRes(moonproj.project_polylines_json(mapSpec, WORLD_JSON)).lines || [];
-  const gratLines = parseRes(moonproj.project_polylines_json(mapSpec, GRAT_JSON)).lines || [];
+  const routeProjId = mapSpec.includes("laea") ? "laea" : mapSpec.includes("merc") ? "webmerc" : "eqearth";
+  const routeLon0 = 0;
+  const routeLat0 = mapSpec.includes("laea") ? 90 : 0;
+  const routePolys = preparePolygonsForProjection("countries", routeProjId, routeLon0, routeLat0);
+  const countryLines = parseRes(moonproj.project_polylines_json(mapSpec, JSON.stringify(routePolys))).lines || [];
+  const gratLines = parseRes(moonproj.project_polylines_json(mapSpec, GRAT_REG_JSON)).lines || [];
   const geoSegs = mapSpec.includes("laea") ? [routeRes.geodesic_path] : splitAntimeridian(routeRes.geodesic_path);
   const rhumbSegs = mapSpec.includes("laea") ? [routeRes.rhumb_path] : splitAntimeridian(routeRes.rhumb_path);
   const geoLines = parseRes(moonproj.project_polylines_json(mapSpec, JSON.stringify(geoSegs))).lines || [];
@@ -676,27 +844,36 @@ function renderRoute() {
 
   const bounds = mapSpec.includes("merc")
     ? [-2.01e7, -1.7e7, 2.01e7, 2.02e7]
-    : computeBounds([worldLines, gratLines, geoLines, rhumbLines]);
+    : computeBounds([countryLines, gratLines, geoLines, rhumbLines]);
   const [minX, minY, maxX, maxY] = bounds;
-  const padX = 20;
-  const padTop = 44;
-  const padBottom = 18;
+  const padX = 20, padTop = 44, padBottom = 18;
   const scale = Math.min((w - padX * 2) / (maxX - minX), (h - padTop - padBottom) / (maxY - minY));
   const midX = 0.5 * (minX + maxX), midY = 0.5 * (minY + maxY);
   const toScreen = (x, y) => [w * 0.5 + (x - midX) * scale, padTop + (h - padTop - padBottom) * 0.5 - (y - midY) * scale];
-  const maxJump = (maxX - minX) * scale * 0.42;
+  const maxJump = (maxX - minX) * scale * 0.38;
 
-  drawProjectedLines(ctx, gratLines, toScreen, "rgba(148,163,184,0.14)", null, 0.8, maxJump);
-  drawProjectedLines(ctx, worldLines, toScreen, "rgba(148,163,184,0.5)", "rgba(30,58,95,0.55)", 1.0, maxJump);
+  // Ocean frame for non-polar route map
+  if (!mapSpec.includes("laea")) {
+    const outlineJson = JSON.stringify(buildOceanOutline(0, mapSpec.includes("merc") ? 84.5 : 89.5));
+    const outline = parseRes(moonproj.project_polylines_json(mapSpec, outlineJson)).lines || [];
+    drawProjectedPolygons(ctx, outline, toScreen, "rgba(56,189,248,0.45)", "rgba(10, 28, 54, 0.85)", 1.3, w * 2);
+  }
+
+  drawProjectedLines(ctx, gratLines, toScreen, "rgba(148,163,184,0.14)", 0.8, maxJump);
+  drawProjectedPolygons(ctx, countryLines, toScreen, "rgba(165,208,245,0.45)", "rgba(42,82,122,0.85)", 0.8, maxJump);
 
   // Rhumb line (dashed amber)
   ctx.save();
   ctx.setLineDash([7, 5]);
-  drawProjectedLines(ctx, rhumbLines, toScreen, "#f59e0b", null, 2.4, maxJump);
+  drawProjectedLines(ctx, rhumbLines, toScreen, "#f59e0b", 2.5, maxJump);
   ctx.restore();
 
-  // Geodesic arc (solid cyan)
-  drawProjectedLines(ctx, geoLines, toScreen, "#38bdf8", null, 3.0, maxJump);
+  // Geodesic arc (glowing cyan)
+  ctx.save();
+  ctx.shadowColor = "rgba(56,189,248,0.65)";
+  ctx.shadowBlur = 8;
+  drawProjectedLines(ctx, geoLines, toScreen, "#38bdf8", 3.0, maxJump);
+  ctx.restore();
 
   // Endpoints
   for (const pt of [r.a, r.b]) {
@@ -704,11 +881,17 @@ function renderRoute() {
     if (!p.ok) continue;
     const [sx, sy] = toScreen(p.x, p.y);
     ctx.beginPath();
-    ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+    ctx.arc(sx, sy, 5.2, 0, Math.PI * 2);
     ctx.fillStyle = "#34d399";
     ctx.fill();
-    ctx.fillStyle = "#fff";
+    ctx.strokeStyle = "#050b16";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
     ctx.font = "bold 12px sans-serif";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(5,10,20,0.9)";
+    ctx.strokeText(pt[2], sx + 8, sy + 4);
+    ctx.fillStyle = "#fff";
     ctx.fillText(pt[2], sx + 8, sy + 4);
   }
 }
@@ -722,7 +905,7 @@ document.querySelectorAll(".route-preset").forEach((btn) => {
 $("routeMapProj").addEventListener("change", renderRoute);
 
 // GeoJSON Reprojector
-$("gjInput").value = SAMPLE_GEOJSONS.china_box;
+$("gjInput").value = SAMPLE_GEOJSONS.china_border;
 document.querySelectorAll(".gj-sample").forEach((btn) => {
   btn.addEventListener("click", () => {
     $("gjInput").value = SAMPLE_GEOJSONS[btn.dataset.s];
@@ -783,17 +966,15 @@ function runGeoJson() {
   ctx.clearRect(0, 0, w, h);
 
   const [minX, minY, maxX, maxY] = bounds;
-  const padX = 28;
-  const padTop = 44;
-  const padBottom = 20;
+  const padX = 28, padTop = 44, padBottom = 20;
   const spanX = Math.max(maxX - minX, 1);
   const spanY = Math.max(maxY - minY, 1);
   const scale = Math.min((w - padX * 2) / spanX, (h - padTop - padBottom) / spanY);
   const midX = 0.5 * (minX + maxX), midY = 0.5 * (minY + maxY);
   const toScreen = (x, y) => [w * 0.5 + (x - midX) * scale, padTop + (h - padTop - padBottom) * 0.5 - (y - midY) * scale];
 
-  drawProjectedLines(ctx, polygons, toScreen, "#38bdf8", "rgba(56,189,248,0.16)", 2.2, w * 2);
-  drawProjectedLines(ctx, openLines, toScreen, "#34d399", null, 2.5, w * 2);
+  drawProjectedPolygons(ctx, polygons, toScreen, "#38bdf8", "rgba(56,189,248,0.22)", 2.0, w * 2);
+  drawProjectedLines(ctx, openLines, toScreen, "#34d399", 2.5, w * 2);
   for (const pt of points) {
     const [sx, sy] = toScreen(pt[0], pt[1]);
     ctx.beginPath();
@@ -816,7 +997,6 @@ $("btnGjDownload").addEventListener("click", () => {
   a.click();
 });
 
-// Drag & Drop .geojson file
 const dropzone = $("gjDropzone");
 const fileInput = $("gjFileInput");
 dropzone.addEventListener("click", () => fileInput.click());
@@ -849,7 +1029,7 @@ function runBrowserBenchmark() {
   const results = [];
   let totalMs = 0;
   for (const [label, crs] of cases) {
-    moonproj.benchmark_batch(crs, 5000); // JIT warmup
+    moonproj.benchmark_batch(crs, 5000);
     const t0 = performance.now();
     const chk = moonproj.benchmark_batch(crs, N);
     const dt = Math.max(performance.now() - t0, 0.1);
