@@ -423,7 +423,7 @@ function updateHeroCountryCard() {
 function renderHeroGlobe(nowMs = performance.now()) {
   const t0 = performance.now();
   const canvas = $("heroCanvas");
-  const cssH = Math.max(580, Math.min(760, window.innerHeight - 108));
+  const cssH = Math.max(560, window.innerHeight - 92);
   const { ctx, w, h } = setupCanvas(canvas, cssH);
   const pal = MAP_THEMES[heroState.theme];
   const spec = `+proj=ortho +lon_0=${heroState.lon0.toFixed(4)} +lat_0=${heroState.lat0.toFixed(4)} +datum=WGS84 +units=m`;
@@ -456,8 +456,8 @@ function renderHeroGlobe(nowMs = performance.now()) {
 
   const R = 6378137.0;
   const cx = w * 0.5;
-  const cy = h * 0.49;
-  const baseRadiusPx = Math.min(w * 0.42, h * 0.415);
+  const cy = h * 0.485;
+  const baseRadiusPx = Math.min(w * 0.36, h * 0.41);
   const Rpx = baseRadiusPx * heroState.zoom;
   const scale = Rpx / R;
   const toScreen = (x, y) => [cx + x * scale, cy - y * scale];
@@ -1268,7 +1268,8 @@ function renderStudio() {
   $("hudProj").textContent = `${item.id} · lon_0=${studioState.lon0.toFixed(1)}°${extraHud} · ${studioState.zoom.toFixed(1)}×`;
   $("zoomVal").textContent = `${studioState.zoom.toFixed(1)}×`;
 
-  const hCss = studioState.splitCompare ? 510 : 560;
+  const extraBarsH = (studioState.splitCompare ? 42 : 0) + (studioState.dragMode === "measure" || studioState.measurePts.length > 0 ? 44 : 0);
+  const hCss = Math.max(560, window.innerHeight - 208 - extraBarsH);
   studioState.lastViewport = renderMapToCanvas($("mapCanvas"), studioState.projId, hCss);
 
   if (studioState.splitCompare) {
@@ -1319,6 +1320,14 @@ $("btnSplitCompare").addEventListener("click", () => {
     studioState.compareProjId = studioState.projId === "eqearth" ? "webmerc" : "eqearth";
     compareProjSelect.value = studioState.compareProjId;
   }
+  scheduleStudioRender();
+});
+
+$("btnToggleSidebar").addEventListener("click", () => {
+  const grid = $("studioGrid");
+  const collapsed = grid.classList.toggle("sidebar-collapsed");
+  $("btnToggleSidebar").textContent = collapsed ? "▶ 展开参数栏" : "◀ 参数栏";
+  setTimeout(scheduleStudioRender, 260);
   scheduleStudioRender();
 });
 

@@ -84,8 +84,8 @@
 
     <!-- ==================== TAB 1: 21-PROJECTION STUDIO ==================== -->
     <section id="tab-studio" class="tab-panel">
-      <div class="studio-grid">
-        <aside class="card">
+      <div class="studio-grid" id="studioGrid">
+        <aside class="card studio-sidebar">
           <div class="section-label">1. 投影与几何参数</div>
 
           <div class="field">
@@ -155,7 +155,7 @@
 
           <div class="toggle-list">
             <label class="toggle-item"><input type="checkbox" id="chkGraticule" checked /> 经纬网</label>
-            <label class="toggle-item"><input type="checkbox" id="chkTissot" checked /> Tissot 椭圆</label>
+            <label class="toggle-item"><input type="checkbox" id="chkTissot" checked /> Tissot</label>
             <label class="toggle-item"><input type="checkbox" id="chkChina" checked /> 中国高亮</label>
             <label class="toggle-item"><input type="checkbox" id="chkCities" checked /> 城市标注</label>
             <label class="toggle-item" style="grid-column: span 2; justify-content: space-between;">
@@ -183,11 +183,12 @@
           </details>
         </aside>
 
-        <div>
+        <div class="studio-main-col">
           <div class="split-stage" id="splitStage">
             <div class="canvas-wrap" id="primaryCanvasWrap">
-              <canvas id="mapCanvas" height="560"></canvas>
+              <canvas id="mapCanvas" height="680"></canvas>
               <div class="canvas-hud">
+                <button class="tool-pill" id="btnToggleSidebar" style="pointer-events:auto;" title="收起或展开左侧参数栏以全屏查看投影">◀ 参数栏</button>
                 <span class="hud-chip" id="hudProj">eqearth</span>
                 <span class="hud-chip" id="hudRenderMs">1:50m · -- ms</span>
                 <span class="hud-chip" id="hudHover">悬停识别 225 国 · 滚轮对准光标缩放</span>
@@ -223,17 +224,18 @@
             <div class="compare-badge"><span>右屏（对照投影）</span><span class="mono" id="cmpRightMetrics">--</span></div>
           </div>
 
-          <div class="legend-row">
-            <span><span class="dot" style="background:#34d399"></span>Tissot 低变形</span>
-            <span><span class="dot" style="background:#f59e0b"></span>中等变形</span>
-            <span><span class="dot" style="background:#fb7185"></span>高变形</span>
-            <span><span class="dot" style="background:#a78bfa"></span>椭球等距测地圈</span>
-            <span><span class="dot" id="legendChinaDot" style="background:#38bdf8"></span>中国高亮</span>
-          </div>
-
           <div class="country-strip">
             <div id="countryInfoText">🏳️ 选中区域：<strong>中国 (China · CHN)</strong></div>
-            <button class="btn btn-primary" id="btnSendToWorkbench" style="padding:5px 11px;">↗ 送入工程工作台解算</button>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <span class="muted" style="font-size:11px;">
+                <span class="dot" style="background:#34d399"></span>低变形
+                <span class="dot" style="background:#f59e0b;margin-left:6px;"></span>中
+                <span class="dot" style="background:#fb7185;margin-left:6px;"></span>高
+                <span class="dot" style="background:#a78bfa;margin-left:6px;"></span>等距圈
+                <span class="dot" id="legendChinaDot" style="background:#38bdf8;margin-left:6px;"></span>中国
+              </span>
+              <button class="btn btn-primary" id="btnSendToWorkbench" style="padding:4px 10px;font-size:11.5px;">↗ 送入工程工作台</button>
+            </div>
           </div>
 
           <div class="probe-bar">
@@ -249,7 +251,7 @@
     </section>
 
     <!-- ==================== TAB 2: ROUTES & GEOJSON ==================== -->
-    <section id="tab-routes" class="tab-panel">
+    <section id="tab-routes" class="tab-panel main-centered">
       <div class="card" style="margin-bottom:18px;">
         <h2 class="card-title">
           <span>椭球测地线 (Geodesic) vs 恒向线 (Rhumb Line) 全球自由航线规划</span>
@@ -367,7 +369,7 @@
     </section>
 
     <!-- ==================== TAB 3: DECLUTTERED SEGMENTED WORKBENCH ==================== -->
-    <section id="tab-workbench" class="tab-panel">
+    <section id="tab-workbench" class="tab-panel main-centered">
       <div class="subtab-bar" role="tablist">
         <button class="subtab-btn active" data-wb="crs">🎯 坐标转换 &amp; 448 EPSG 标准</button>
         <button class="subtab-btn" data-wb="grid">📡 全球网格 &amp; 火星/百度纠偏</button>
@@ -598,7 +600,7 @@
     </section>
 
     <!-- ==================== TAB 4: BENCHMARK LAB ==================== -->
-    <section id="tab-bench" class="tab-panel">
+    <section id="tab-bench" class="tab-panel main-centered">
       <div class="card">
         <h2 class="card-title">
           <span>浏览器端纯 MoonBit 实时性能压测实验室（跨四大投影家族）</span>
