@@ -63,3 +63,13 @@ test "one-shot transform helper supports mixed EPSG and PROJ strings" {
   assert_true((p.x - 956437.506186).abs() < 1.0e-4)
   assert_true((p.y - 4654737.655291).abs() < 1.0e-4)
 }
+
+///|
+test "CRS::from_str and to_wkt1 end-to-end projection equivalence" {
+  let crs_epsg = @moonproj.CRS::from_epsg(4527)
+  let wkt1 = crs_epsg.to_wkt1(name="CGCS2000_GK_39")
+  let p1 = @moonproj.transform("EPSG:4326", "EPSG:4527", 116.3974, 39.9093)
+  let p2 = @moonproj.transform("EPSG:4326", wkt1, 116.3974, 39.9093)
+  assert_true((p1.x - p2.x).abs() < 1.0e-6)
+  assert_true((p1.y - p2.y).abs() < 1.0e-6)
+}

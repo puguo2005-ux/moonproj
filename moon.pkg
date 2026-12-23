@@ -4,4 +4,5 @@ import {
   "puguo2005-ux/moonproj/parser",
   "puguo2005-ux/moonproj/registry",
   "puguo2005-ux/moonproj/projections",
+  "puguo2005-ux/moonproj/wkt",
 }

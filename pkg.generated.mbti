@@ -29,8 +29,10 @@ pub fn CRS::datum(Self) -> @types.Datum
 pub fn CRS::from_epsg(Int32) -> Self raise @types.ProjError
 pub fn CRS::from_proj(String) -> Self raise @types.ProjError
 pub fn CRS::from_str(String) -> Self raise @types.ProjError
+pub fn CRS::from_wkt1(String) -> Self raise @types.ProjError
 pub fn CRS::is_geographic(Self) -> Bool
 pub fn CRS::proj_name(Self) -> String
+pub fn CRS::to_wkt1(Self, name? : String) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct Transformer {

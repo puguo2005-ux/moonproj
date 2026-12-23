@@ -23,12 +23,31 @@ pub fn CRS::from_epsg(code : Int32) -> CRS raise @types.ProjError {
 }
 
 ///|
-/// Construct a `CRS` from either an EPSG string (`"EPSG:4326"`, `"4548"`)
-/// or a PROJ string (`"+proj=..."`).
+/// Construct a `CRS` from an OGC WKT1 / ESRI `.prj` string (`GEOGCS[...]` or `PROJCS[...]`).
+pub fn CRS::from_wkt1(wkt_str : String) -> CRS raise @types.ProjError {
+  let params = @wkt.parse_wkt1(wkt_str)
+  let projection = @projections.Projection::from_params(params)
+  { params, projection, }
+}
+
+///|
+/// Serialize this `CRS` into an OGC WKT1 (`.prj`) string.
+pub fn CRS::to_wkt1(self : CRS, name? : String) -> String {
+  @wkt.to_wkt1(self.params, name?)
+}
+
+///|
+/// Construct a `CRS` from an EPSG string (`"EPSG:4326"`), a PROJ string (`"+proj=..."`),
+/// or a WKT1 string (`"GEOGCS[...]"`, `"PROJCS[...]"`).
 pub fn CRS::from_str(spec : String) -> CRS raise @types.ProjError {
   let trimmed = spec.trim().to_owned()
   if trimmed.has_prefix("+") {
     CRS::from_proj(trimmed)
+  } else if trimmed.has_prefix("PROJCS") ||
+    trimmed.has_prefix("GEOGCS") ||
+    trimmed.has_prefix("projcs") ||
+    trimmed.has_prefix("geogcs") {
+    CRS::from_wkt1(trimmed)
   } else {
     let params = @registry.lookup_epsg_str(trimmed)
     let projection = @projections.Projection::from_params(params)
