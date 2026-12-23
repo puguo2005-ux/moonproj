@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "puguo2005-ux/moonproj/web_api"
+
+// Values
+pub fn benchmark_batch(String, Int32) -> Double
+
+pub fn china_transform_json(String, Double, Double) -> String
+
+pub fn compute_distortion_json(String, Double, Double) -> String
+
+pub fn convert_crs_json(String, String) -> String
+
+pub fn geodesic_route_json(Double, Double, Double, Double, Int32) -> String
+
+pub fn grid_decode_json(String, String) -> String
+
+pub fn grid_encode_all_json(Double, Double, Int32) -> String
+
+pub fn project_polylines_json(String, String) -> String
+
+pub fn reproject_geojson_json(String, String, String, Double) -> String
+
+pub fn run_pipeline_json(String, Double, Double, Double, Bool) -> String
+
+pub fn sample_tissot_grid_json(String, Double) -> String
+
+pub fn topocentric_json(Double, Double, Double, Double, Double, Double) -> String
+
+pub fn transform_point_json(String, String, Double, Double) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
