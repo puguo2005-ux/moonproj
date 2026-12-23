@@ -9,9 +9,10 @@ import {
   preparePolygonsForProjection,
   prepareCustomRingsForProjection,
   findCountryAtLonLat,
+  getAnalyticalBounds,
 } from "./world_data.js";
 
-// Pre-flatten static graticules & cities once at startup for zero-JSON MoonBit projection
+// ==================== STATIC FLAT GEOMETRY PRECOMPUTATION ====================
 function flattenPolys(polys) {
   let totalPts = 0;
   const lens = new Int32Array(polys.length);
@@ -37,20 +38,21 @@ const GRAT_EQ_FLAT = flattenPolys(GRAT.equator);
 const GRAT_SPEC_FLAT = flattenPolys(GRAT.specials);
 const CITIES_FLAT = MAJOR_CITIES.flatMap((c) => [c.lon, c.lat]);
 
-const STARS = Array.from({ length: 110 }, (_, i) => ({
-  u: ((i * 73.137) % 100) / 100,
+const STARS = Array.from({ length: 150 }, (_, i) => ({
+  u: ((i * 73.137 + 11.7) % 100) / 100,
   v: ((i * 41.913 + 17.3) % 100) / 100,
-  r: 0.6 + ((i * 19) % 10) * 0.11,
-  a: 0.18 + ((i * 31) % 10) * 0.055,
+  r: 0.55 + ((i * 19) % 10) * 0.12,
+  a: 0.16 + ((i * 31) % 10) * 0.055,
+  phase: (i * 1.73) % (Math.PI * 2),
 }));
 
 const MAP_THEMES = {
   dark: {
-    canvasBg: ["#0d1b33", "#050a14"],
-    oceanGrad: ["#163861", "#0c203c", "#071326"],
-    oceanStroke: "rgba(56, 189, 248, 0.58)",
-    oceanGlow: "rgba(56, 189, 248, 0.32)",
-    landStroke: "rgba(165, 208, 245, 0.52)",
+    canvasBg: ["#0d1b33", "#040914"],
+    oceanGrad: ["#194170", "#0c2240", "#061124"],
+    oceanStroke: "rgba(56, 189, 248, 0.62)",
+    oceanGlow: "rgba(56, 189, 248, 0.36)",
+    landStroke: "rgba(170, 214, 248, 0.48)",
     chinaFill: "rgba(56, 189, 248, 0.32)",
     chinaStroke: "#38bdf8",
     hoverFill: "rgba(250, 204, 21, 0.22)",
@@ -59,11 +61,11 @@ const MAP_THEMES = {
     selectStroke: "#c4b5fd",
     circleFill: "rgba(167, 139, 250, 0.11)",
     circleStroke: "rgba(196, 181, 253, 0.9)",
-    gratReg: "rgba(148, 163, 184, 0.16)",
-    gratEq: "rgba(56, 189, 248, 0.38)",
-    gratSpec: "rgba(245, 158, 11, 0.24)",
+    gratReg: "rgba(148, 163, 184, 0.15)",
+    gratEq: "rgba(56, 189, 248, 0.36)",
+    gratSpec: "rgba(245, 158, 11, 0.22)",
     labelFill: "#f8fafc",
-    labelHalo: "rgba(5, 10, 20, 0.88)",
+    labelHalo: "rgba(5, 10, 20, 0.90)",
     cityDot: "#38bdf8",
     stars: true,
   },
@@ -71,8 +73,8 @@ const MAP_THEMES = {
     canvasBg: ["#dbeafe", "#bfdbfe"],
     oceanGrad: ["#e0f2fe", "#bae6fd", "#93c5fd"],
     oceanStroke: "rgba(14, 116, 144, 0.65)",
-    oceanGlow: "rgba(14, 165, 233, 0.2)",
-    landStroke: "#8b9aa8",
+    oceanGlow: "rgba(14, 165, 233, 0.22)",
+    landStroke: "#8494a4",
     chinaFill: "rgba(245, 158, 11, 0.28)",
     chinaStroke: "#d97706",
     hoverFill: "rgba(14, 165, 233, 0.22)",
@@ -83,7 +85,7 @@ const MAP_THEMES = {
     circleStroke: "rgba(109, 40, 217, 0.85)",
     gratReg: "rgba(30, 58, 138, 0.14)",
     gratEq: "rgba(2, 132, 199, 0.45)",
-    gratSpec: "rgba(180, 83, 9, 0.28)",
+    gratSpec: "rgba(180, 83, 9, 0.26)",
     labelFill: "#0f172a",
     labelHalo: "rgba(248, 250, 252, 0.92)",
     cityDot: "#0284c7",
@@ -94,6 +96,7 @@ const MAP_THEMES = {
 const $ = (id) => document.getElementById(id);
 const parseRes = (s) => JSON.parse(s);
 const wrapLon180 = (d) => (((d + 180) % 360) + 360) % 360 - 180;
+const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 // ==================== CLIPBOARD HELPER ====================
 function copyTextWithFeedback(btn, text) {
@@ -143,14 +146,15 @@ try {
   console.error(err);
 }
 
-// ==================== TAB NAVIGATION ====================
-let activeTab = "studio";
+// ==================== TAB & WORKBENCH SUB-TAB NAVIGATION ====================
+let activeTab = "globe";
 let benchHasRun = false;
 
 function switchTab(target) {
   activeTab = target;
   document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${target}`));
+  if (target === "globe") requestHeroRender();
   if (target === "studio") scheduleStudioRender();
   if (target === "routes") {
     renderRoute();
@@ -165,8 +169,17 @@ function switchTab(target) {
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => switchTab(btn.dataset.tab));
 });
+$("brandHome").addEventListener("click", () => switchTab("globe"));
 
-// ==================== FLAT ZERO-JSON CANVAS HELPERS ====================
+function switchWbSubtab(pane) {
+  document.querySelectorAll(".subtab-btn").forEach((b) => b.classList.toggle("active", b.dataset.wb === pane));
+  document.querySelectorAll(".wb-pane").forEach((p) => p.classList.toggle("active", p.id === `wb-pane-${pane}`));
+}
+document.querySelectorAll(".subtab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => switchWbSubtab(btn.dataset.wb));
+});
+
+// ==================== ZERO-JSON CANVAS HELPERS ====================
 function setupCanvas(canvas, cssHeight) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = canvas.parentElement.clientWidth || 800;
@@ -182,31 +195,11 @@ function setupCanvas(canvas, cssHeight) {
 function projectPolysFlat(spec, polys) {
   if (!polys || polys.length === 0) return { out: [], lens: [] };
   const { flat, lens } = flattenPolys(polys);
-  const out = moonproj.project_flat_coords(spec, flat);
-  return { out, lens };
+  return { out: moonproj.project_flat_coords(spec, flat), lens };
 }
 
 function projectPreFlat(spec, preFlat) {
-  const out = moonproj.project_flat_coords(spec, preFlat.flat);
-  return { out, lens: preFlat.lens };
-}
-
-function computeBoundsFlat(groups) {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const g of groups) {
-    if (!g || !g.out) continue;
-    const arr = g.out;
-    for (let i = 0; i + 1 < arr.length; i += 2) {
-      const x = arr[i], y = arr[i + 1];
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      if (x < minX) minX = x;
-      if (y < minY) minY = y;
-      if (x > maxX) maxX = x;
-      if (y > maxY) maxY = y;
-    }
-  }
-  if (!Number.isFinite(minX)) return [-2e7, -1e7, 2e7, 1e7];
-  return [minX, minY, maxX, maxY];
+  return { out: moonproj.project_flat_coords(spec, preFlat.flat), lens: preFlat.lens };
 }
 
 function drawFlatPolygons(ctx, flatGroup, toScreen, strokeStyle, fillStyle, lineWidth, maxJumpPx) {
@@ -219,10 +212,7 @@ function drawFlatPolygons(ctx, flatGroup, toScreen, strokeStyle, fillStyle, line
   let offset = 0;
   for (let r = 0; r < lens.length; r++) {
     const count = lens[r];
-    let hasBreak = false;
-    let validCount = 0;
-    let penDown = false;
-    let prevSx = 0, prevSy = 0;
+    let hasBreak = false, validCount = 0, penDown = false, prevSx = 0, prevSy = 0;
     ctx.beginPath();
     for (let i = 0; i < count; i++) {
       const x = arr[offset++];
@@ -260,7 +250,6 @@ function drawFlatLines(ctx, flatGroup, toScreen, strokeStyle, lineWidth, maxJump
   drawFlatPolygons(ctx, flatGroup, toScreen, strokeStyle, null, lineWidth, maxJumpPx);
 }
 
-// Legacy polygon array helper for GeoJSON preview canvas
 function computeBoundsNested(lineGroups) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const lines of lineGroups) {
@@ -304,7 +293,499 @@ function drawProjectedNested(ctx, lines, toScreen, strokeStyle, fillStyle, lineW
   }
 }
 
-// ==================== TAB 1: MAP & GLOBE STUDIO ====================
+// Round-trip verified screen -> WGS84 inverse
+function invertScreenSafe(vp, sx, sy) {
+  if (!vp) return null;
+  const [mx, my] = vp.fromScreen(sx, sy);
+  const inv = parseRes(moonproj.transform_point_json(vp.spec, "EPSG:4326", mx, my));
+  if (!inv.ok || !Number.isFinite(inv.x) || !Number.isFinite(inv.y) || Math.abs(inv.y) > 90) return null;
+  if (Number.isFinite(inv.back_x) && Number.isFinite(inv.back_y)) {
+    const [bsx, bsy] = vp.toScreen(inv.back_x, inv.back_y);
+    if (Math.hypot(bsx - sx, bsy - sy) > 14) return null;
+  }
+  return { lon: inv.x, lat: inv.y };
+}
+
+// Shared country area cache & geodesic circle cache
+const defaultChinaFeature = NE_FEATURES.find((f) => f.code === "CHN") || NE_FEATURES[0];
+const countryMetricsCache = new Map();
+let geoCircleCacheKey = "";
+let geoCircleRing = null;
+
+function getCountryMetrics(feat) {
+  if (!feat) return null;
+  if (countryMetricsCache.has(feat.code)) return countryMetricsCache.get(feat.code);
+  const res = parseRes(moonproj.polygon_metrics_json(JSON.stringify(feat.rings)));
+  if (res.ok) {
+    countryMetricsCache.set(feat.code, res);
+    return res;
+  }
+  return null;
+}
+
+function getCachedGeoCircle(lon, lat, radiusKm) {
+  const key = `${lon.toFixed(4)}|${lat.toFixed(4)}|${radiusKm}`;
+  if (geoCircleCacheKey === key && geoCircleRing) return geoCircleRing;
+  const cRes = parseRes(moonproj.geodesic_circle_json(lon, lat, radiusKm, 72));
+  geoCircleCacheKey = key;
+  geoCircleRing = cRes.ok ? cRes.ring : null;
+  return geoCircleRing;
+}
+
+function sendPointToWorkbench(lonRaw, latRaw) {
+  const lon = Number(lonRaw.toFixed(6));
+  const lat = Number(latRaw.toFixed(6));
+  $("wbSrcPreset").value = "EPSG:4326";
+  $("wbInX").value = String(lon);
+  $("wbInY").value = String(lat);
+  $("gridLon").value = lon;
+  $("gridLat").value = lat;
+  $("obsLon").value = lon;
+  $("obsLat").value = lat;
+  const gcj = parseRes(moonproj.china_transform_json("wgs84_to_gcj02", lon, lat));
+  if (gcj.ok) {
+    $("chinaMode").value = "gcj02_to_wgs84";
+    $("chinaLon").value = gcj.lon.toFixed(6);
+    $("chinaLat").value = gcj.lat.toFixed(6);
+  }
+  const recs = parseRes(moonproj.recommend_epsg_json(lon, lat));
+  if (recs.ok && recs.results.length > 0) {
+    const best = `EPSG:${recs.results[0].code}`;
+    $("wbDstCustom").value = best;
+    $("crsSpecInput").value = best;
+  }
+  runWbTransform();
+  refreshEpsgList(lon, lat);
+  runCrsConvert();
+  runGridEncode();
+  runChinaTransform();
+  runTopocentric();
+  switchTab("workbench");
+  switchWbSubtab("crs");
+}
+
+// ==================== TAB 0: DEDICATED 3D SPACE GLOBE HERO ====================
+const heroState = {
+  lon0: 105.0,
+  lat0: 30.0,
+  zoom: 1.05,
+  targetZoom: 1.05,
+  vx: 0,
+  vy: 0,
+  autoSpin: true,
+  theme: "dark",
+  showCircle: true,
+  showTissot: false,
+  probeLon: 116.3974,
+  probeLat: 39.9093,
+  hoveredFeature: null,
+  selectedFeature: defaultChinaFeature,
+  flyAnim: null, // { t0, dur, sLon, sLat, sZoom, dLon, dLat, dZoom }
+  lastVp: null,
+  dragging: false,
+  dragMoved: false,
+  lastMx: 0,
+  lastMy: 0,
+};
+
+function heroFlyTo(targetLon, targetLat, targetZoom = 1.05, dur = 680) {
+  heroState.vx = 0;
+  heroState.vy = 0;
+  heroState.flyAnim = {
+    t0: performance.now(),
+    dur,
+    sLon: heroState.lon0,
+    sLat: heroState.lat0,
+    sZoom: heroState.zoom,
+    dLon: wrapLon180(targetLon - heroState.lon0),
+    dLat: targetLat - heroState.lat0,
+    dZoom: targetZoom - heroState.zoom,
+  };
+  heroState.targetZoom = targetZoom;
+}
+
+function updateHeroCountryCard() {
+  const feat = heroState.selectedFeature;
+  if (!feat) {
+    $("heroCountryName").textContent = "海洋区域 (Ocean)";
+    $("heroCountryArea").textContent = "--";
+    $("heroCountryPerim").textContent = "--";
+    return;
+  }
+  $("heroCountryName").textContent = `${feat.zh} (${feat.name} · ${feat.code})`;
+  const m = getCountryMetrics(feat);
+  if (m) {
+    $("heroCountryArea").textContent = `${Math.round(m.area_km2).toLocaleString()} km²`;
+    $("heroCountryPerim").textContent = `${Math.round(m.perimeter_km).toLocaleString()} km`;
+  }
+}
+
+function renderHeroGlobe(nowMs = performance.now()) {
+  const t0 = performance.now();
+  const canvas = $("heroCanvas");
+  const cssH = Math.max(580, Math.min(760, window.innerHeight - 108));
+  const { ctx, w, h } = setupCanvas(canvas, cssH);
+  const pal = MAP_THEMES[heroState.theme];
+  const spec = `+proj=ortho +lon_0=${heroState.lon0.toFixed(4)} +lat_0=${heroState.lat0.toFixed(4)} +datum=WGS84 +units=m`;
+
+  // Deep cosmic radial backdrop
+  const bg = ctx.createRadialGradient(w * 0.5, h * 0.46, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+  if (heroState.theme === "dark") {
+    bg.addColorStop(0, "#102446");
+    bg.addColorStop(0.55, "#060e1f");
+    bg.addColorStop(1, "#02050c");
+  } else {
+    bg.addColorStop(0, "#e0f2fe");
+    bg.addColorStop(0.65, "#bae6fd");
+    bg.addColorStop(1, "#93c5fd");
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle animated deep-space starlight
+  if (pal.stars) {
+    const tSec = nowMs * 0.0012;
+    for (const s of STARS) {
+      const twinkle = 0.72 + 0.28 * Math.sin(tSec + s.phase);
+      ctx.beginPath();
+      ctx.arc(s.u * w, s.v * h, s.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(226, 232, 240, ${(s.a * twinkle).toFixed(3)})`;
+      ctx.fill();
+    }
+  }
+
+  const R = 6378137.0;
+  const cx = w * 0.5;
+  const cy = h * 0.49;
+  const baseRadiusPx = Math.min(w * 0.42, h * 0.415);
+  const Rpx = baseRadiusPx * heroState.zoom;
+  const scale = Rpx / R;
+  const toScreen = (x, y) => [cx + x * scale, cy - y * scale];
+  const fromScreen = (sx, sy) => [(sx - cx) / scale, (cy - sy) / scale];
+  heroState.lastVp = { toScreen, fromScreen, spec };
+  const maxJump = Rpx * 0.7;
+
+  // 1. Multi-layer atmospheric Fresnel rim glow behind globe
+  if (heroState.theme === "dark") {
+    const atmo = ctx.createRadialGradient(cx, cy, Rpx * 0.92, cx, cy, Rpx * 1.18);
+    atmo.addColorStop(0, "rgba(56, 189, 248, 0.34)");
+    atmo.addColorStop(0.45, "rgba(56, 189, 248, 0.12)");
+    atmo.addColorStop(1, "rgba(56, 189, 248, 0)");
+    ctx.fillStyle = atmo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, Rpx * 1.18, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2. 3D sunlit ocean sphere
+  const oceanGrad = ctx.createRadialGradient(cx - Rpx * 0.3, cy - Rpx * 0.3, Rpx * 0.05, cx, cy, Rpx * 1.03);
+  oceanGrad.addColorStop(0, pal.oceanGrad[0]);
+  oceanGrad.addColorStop(0.65, pal.oceanGrad[1]);
+  oceanGrad.addColorStop(1, pal.oceanGrad[2]);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, Rpx, 0, Math.PI * 2);
+  ctx.fillStyle = oceanGrad;
+  ctx.fill();
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = pal.oceanStroke;
+  ctx.shadowColor = pal.oceanGlow;
+  ctx.shadowBlur = 22;
+  ctx.stroke();
+  ctx.restore();
+
+  // Clip all interior layers cleanly to the planetary disk
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, Rpx - 0.5, 0, Math.PI * 2);
+  ctx.clip();
+
+  // 3. Subtle Graticules + Equator
+  const gratReg = projectPreFlat(spec, GRAT_REG_FLAT);
+  const gratEq = projectPreFlat(spec, GRAT_EQ_FLAT);
+  drawFlatLines(ctx, gratReg, toScreen, pal.gratReg, 0.75, maxJump);
+  ctx.save();
+  ctx.setLineDash([5, 4]);
+  drawFlatLines(ctx, gratEq, toScreen, pal.gratEq, 1.0, maxJump);
+  ctx.restore();
+
+  // 4. Crisp Natural Earth 1:50m (225 countries, 915 polygons!)
+  const clipped = preparePolygonsForProjection("countries", "ortho", heroState.lon0, heroState.lat0, 1);
+  const countryFlat = projectPolysFlat(spec, clipped);
+  const landGrad = ctx.createRadialGradient(cx - Rpx * 0.28, cy - Rpx * 0.28, Rpx * 0.1, cx, cy, Rpx * 1.15);
+  if (heroState.theme === "dark") {
+    landGrad.addColorStop(0, "rgba(66, 122, 174, 0.94)");
+    landGrad.addColorStop(0.65, "rgba(42, 85, 130, 0.94)");
+    landGrad.addColorStop(1, "rgba(24, 54, 92, 0.96)");
+  } else {
+    landGrad.addColorStop(0, "#fbf8ee");
+    landGrad.addColorStop(0.65, "#efe7d1");
+    landGrad.addColorStop(1, "#dfd4b8");
+  }
+  drawFlatPolygons(ctx, countryFlat, toScreen, pal.landStroke, landGrad, 0.8, maxJump);
+
+  // 5. Highlighted China (1:50m 11 rings!)
+  const chinaFlat = projectPolysFlat(spec, preparePolygonsForProjection("china", "ortho", heroState.lon0, heroState.lat0, 1));
+  drawFlatPolygons(ctx, chinaFlat, toScreen, pal.chinaStroke, pal.chinaFill, 1.65, maxJump);
+
+  // Selected & Hovered Country highlights
+  if (heroState.selectedFeature && heroState.selectedFeature.code !== "CHN") {
+    const selFlat = projectPolysFlat(spec, prepareCustomRingsForProjection(heroState.selectedFeature.rings, "ortho", heroState.lon0, heroState.lat0, 1));
+    drawFlatPolygons(ctx, selFlat, toScreen, pal.selectStroke, pal.selectFill, 1.8, maxJump);
+  }
+  if (heroState.hoveredFeature && heroState.hoveredFeature !== heroState.selectedFeature) {
+    const hovFlat = projectPolysFlat(spec, prepareCustomRingsForProjection(heroState.hoveredFeature.rings, "ortho", heroState.lon0, heroState.lat0, 1));
+    drawFlatPolygons(ctx, hovFlat, toScreen, pal.hoverStroke, pal.hoverFill, 1.5, maxJump);
+  }
+
+  // 6. Optional 2,500 km Geodesic Buffer Circle
+  if (heroState.showCircle) {
+    const rawRing = getCachedGeoCircle(heroState.probeLon, heroState.probeLat, 2500);
+    if (rawRing) {
+      const circleFlat = projectPolysFlat(spec, prepareCustomRingsForProjection([rawRing], "ortho", heroState.lon0, heroState.lat0, 1));
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      drawFlatPolygons(ctx, circleFlat, toScreen, pal.circleStroke, pal.circleFill, 1.7, maxJump);
+      ctx.restore();
+    }
+  }
+
+  // 7. Optional Tissot Ellipses
+  if (heroState.showTissot) {
+    const tRes = parseRes(moonproj.sample_tissot_grid_json(spec, 340000));
+    if (tRes.ok) {
+      for (const el of tRes.ellipses) {
+        const areaErr = Math.abs(el.areal_scale - 1.0);
+        const angErr = el.omega_deg;
+        let fill = "rgba(52, 211, 153, 0.24)", stroke = "rgba(16, 185, 129, 0.9)";
+        if (areaErr > 0.7 || angErr > 35) { fill = "rgba(251, 113, 133, 0.24)"; stroke = "rgba(244, 63, 94, 0.9)"; }
+        else if (areaErr > 0.15 || angErr > 10) { fill = "rgba(245, 158, 11, 0.24)"; stroke = "rgba(217, 119, 6, 0.9)"; }
+        ctx.beginPath();
+        for (let k = 0; k < el.ring.length; k++) {
+          const [sx, sy] = toScreen(el.ring[k][0], el.ring[k][1]);
+          if (k === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+        ctx.fillStyle = fill; ctx.fill();
+        ctx.strokeStyle = stroke; ctx.lineWidth = 1.0; ctx.stroke();
+      }
+    }
+  }
+
+  // 8. Cities (1 flat call)
+  const cityXY = moonproj.project_flat_coords(spec, CITIES_FLAT);
+  ctx.font = "600 11.5px -apple-system, BlinkMacSystemFont, sans-serif";
+  const placed = [];
+  const vis = [];
+  for (let i = 0; i < MAJOR_CITIES.length; i++) {
+    const x = cityXY[i * 2], y = cityXY[i * 2 + 1];
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const [sx, sy] = toScreen(x, y);
+    vis.push({ c: MAJOR_CITIES[i], sx, sy });
+    placed.push([sx - 4, sy - 4, sx + 4, sy + 4]);
+  }
+  for (const { c, sx, sy } of vis) {
+    ctx.beginPath();
+    ctx.arc(sx, sy, 3.3, 0, Math.PI * 2);
+    ctx.fillStyle = c.name === "北京" ? "#f59e0b" : pal.cityDot;
+    ctx.fill();
+    ctx.strokeStyle = pal.labelHalo;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    const tw = ctx.measureText(c.name).width;
+    const cands = [[sx + 7, sy + 4], [sx - tw - 7, sy + 4], [sx + 7, sy - 7], [sx - tw - 7, sy - 7]];
+    for (const [lx, ly] of cands) {
+      const box = [lx - 2, ly - 10, lx + tw + 2, ly + 2];
+      if (!placed.some((b) => !(box[2] <= b[0] || box[0] >= b[2] || box[3] <= b[1] || box[1] >= b[3]))) {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = pal.labelHalo;
+        ctx.strokeText(c.name, lx, ly);
+        ctx.fillStyle = pal.labelFill;
+        ctx.fillText(c.name, lx, ly);
+        placed.push(box);
+        break;
+      }
+    }
+  }
+
+  // 9. Pulsing Probe Beacon
+  const pXY = moonproj.project_flat_coords(spec, [heroState.probeLon, heroState.probeLat]);
+  if (Number.isFinite(pXY[0]) && Number.isFinite(pXY[1])) {
+    const [px, py] = toScreen(pXY[0], pXY[1]);
+    const pulse = (nowMs % 1800) / 1800;
+    ctx.beginPath();
+    ctx.arc(px, py, 5 + pulse * 14, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(250, 204, 21, ${(1 - pulse) * 0.75})`;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+    ctx.fillStyle = "#facc15";
+    ctx.fill();
+  }
+
+  // 10. Subtle 3D spherical rim darkening (gives unmistakable planetary depth!)
+  if (heroState.theme === "dark") {
+    const shade = ctx.createRadialGradient(cx - Rpx * 0.25, cy - Rpx * 0.25, Rpx * 0.55, cx, cy, Rpx * 1.02);
+    shade.addColorStop(0, "rgba(0,0,0,0)");
+    shade.addColorStop(0.75, "rgba(2, 6, 16, 0.12)");
+    shade.addColorStop(1, "rgba(2, 6, 16, 0.52)");
+    ctx.fillStyle = shade;
+    ctx.fillRect(cx - Rpx - 2, cy - Rpx - 2, Rpx * 2 + 4, Rpx * 2 + 4);
+  }
+  ctx.restore();
+
+  const dt = performance.now() - t0;
+  $("heroHudPerf").textContent = `1:50m · 225 国 · ${dt.toFixed(1)} ms · ${heroState.lon0.toFixed(1)}°, ${heroState.lat0.toFixed(1)}°`;
+}
+
+let heroNeedsFrame = true;
+function requestHeroRender() { heroNeedsFrame = true; }
+
+// Hero Globe Controls & Physics Interaction
+const heroCanvas = $("heroCanvas");
+heroCanvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  heroState.flyAnim = null;
+  const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+  heroState.targetZoom = Math.max(0.75, Math.min(4.0, heroState.targetZoom * factor));
+  requestHeroRender();
+}, { passive: false });
+
+heroCanvas.addEventListener("mousedown", (e) => {
+  heroState.dragging = true;
+  heroState.dragMoved = false;
+  heroState.flyAnim = null;
+  heroState.vx = 0;
+  heroState.vy = 0;
+  heroState.lastMx = e.clientX;
+  heroState.lastMy = e.clientY;
+  heroState.autoSpin = false;
+  $("btnHeroSpin").classList.remove("active");
+  $("btnHeroSpin").textContent = "▶ 自转";
+});
+
+heroCanvas.addEventListener("mousemove", (e) => {
+  if (heroState.dragging || !heroState.lastVp) return;
+  const rect = heroCanvas.getBoundingClientRect();
+  const geo = invertScreenSafe(heroState.lastVp, e.clientX - rect.left, e.clientY - rect.top);
+  if (geo) {
+    const hit = findCountryAtLonLat(geo.lon, geo.lat);
+    const ns = geo.lat >= 0 ? "N" : "S", ew = geo.lon >= 0 ? "E" : "W";
+    $("heroHudHover").textContent = `${hit ? `🏳️ ${hit.zh} (${hit.code})` : "🌊 海洋"} · ${Math.abs(geo.lon).toFixed(2)}°${ew}, ${Math.abs(geo.lat).toFixed(2)}°${ns}`;
+    if (hit !== heroState.hoveredFeature) {
+      heroState.hoveredFeature = hit;
+      requestHeroRender();
+    }
+  } else {
+    $("heroHudHover").textContent = "拖拽体验惯性球面旋转 · 滚轮无级缩放 · 点击探测任意国家";
+    if (heroState.hoveredFeature !== null) {
+      heroState.hoveredFeature = null;
+      requestHeroRender();
+    }
+  }
+});
+
+heroCanvas.addEventListener("mouseleave", () => {
+  if (heroState.hoveredFeature !== null) {
+    heroState.hoveredFeature = null;
+    requestHeroRender();
+  }
+});
+
+heroCanvas.addEventListener("click", (e) => {
+  if (heroState.dragMoved || !heroState.lastVp) return;
+  const rect = heroCanvas.getBoundingClientRect();
+  const geo = invertScreenSafe(heroState.lastVp, e.clientX - rect.left, e.clientY - rect.top);
+  if (!geo) return;
+  heroState.probeLon = geo.lon;
+  heroState.probeLat = geo.lat;
+  heroState.selectedFeature = findCountryAtLonLat(geo.lon, geo.lat);
+  updateHeroCountryCard();
+  requestHeroRender();
+});
+
+document.querySelectorAll(".hero-fly").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    heroState.autoSpin = false;
+    $("btnHeroSpin").classList.remove("active");
+    $("btnHeroSpin").textContent = "▶ 自转";
+    heroFlyTo(Number(btn.dataset.lo), Number(btn.dataset.la), Number(btn.dataset.z));
+  });
+});
+
+$("btnHeroSpin").addEventListener("click", () => {
+  heroState.autoSpin = !heroState.autoSpin;
+  $("btnHeroSpin").classList.toggle("active", heroState.autoSpin);
+  $("btnHeroSpin").textContent = heroState.autoSpin ? "⏸ 自转" : "▶ 自转";
+});
+
+$("btnHeroTheme").addEventListener("click", () => {
+  heroState.theme = heroState.theme === "dark" ? "light" : "dark";
+  $("heroStage").classList.toggle("theme-light", heroState.theme === "light");
+  $("btnHeroTheme").textContent = heroState.theme === "dark" ? "🗺️ 图集" : "🌌 暗夜";
+  $("btnHeroTheme").classList.toggle("active", heroState.theme === "light");
+  requestHeroRender();
+});
+
+$("btnHeroCircle").addEventListener("click", () => {
+  heroState.showCircle = !heroState.showCircle;
+  $("btnHeroCircle").classList.toggle("active", heroState.showCircle);
+  requestHeroRender();
+});
+
+$("btnHeroTissot").addEventListener("click", () => {
+  heroState.showTissot = !heroState.showTissot;
+  $("btnHeroTissot").classList.toggle("active", heroState.showTissot);
+  requestHeroRender();
+});
+
+$("btnHeroReset").addEventListener("click", () => {
+  heroState.probeLon = 116.3974;
+  heroState.probeLat = 39.9093;
+  heroState.selectedFeature = defaultChinaFeature;
+  updateHeroCountryCard();
+  heroFlyTo(105, 30, 1.05, 650);
+});
+
+$("btnHeroExplore").addEventListener("click", () => {
+  studioState.lon0 = Number(heroState.lon0.toFixed(1));
+  studioState.lat0 = Number(heroState.lat0.toFixed(1));
+  studioState.probeLon = heroState.probeLon;
+  studioState.probeLat = heroState.probeLat;
+  studioState.selectedFeature = heroState.selectedFeature;
+  $("lon0Slider").value = studioState.lon0;
+  $("lon0Val").textContent = `${studioState.lon0.toFixed(1)}°`;
+  switchTab("studio");
+});
+$("btnHeroRoutes").addEventListener("click", () => switchTab("routes"));
+$("btnHeroToWorkbench").addEventListener("click", () => sendPointToWorkbench(heroState.probeLon, heroState.probeLat));
+
+$("btnHeroExportPng").addEventListener("click", () => {
+  const src = $("heroCanvas");
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const footerH = Math.round(52 * dpr);
+  const out = document.createElement("canvas");
+  out.width = src.width;
+  out.height = src.height + footerH;
+  const octx = out.getContext("2d");
+  octx.drawImage(src, 0, 0);
+  octx.fillStyle = heroState.theme === "light" ? "#f8fafc" : "#050a14";
+  octx.fillRect(0, src.height, out.width, footerH);
+  octx.fillStyle = heroState.theme === "light" ? "#0f172a" : "#f1f5f9";
+  octx.font = `700 ${Math.round(13 * dpr)}px -apple-system, BlinkMacSystemFont, sans-serif`;
+  octx.fillText(`moonproj Studio — 3D Space Globe (Natural Earth 1:50m · 225 Countries)`, 18 * dpr, src.height + 22 * dpr);
+  octx.fillStyle = heroState.theme === "light" ? "#475569" : "#94a3b8";
+  octx.font = `${Math.round(11 * dpr)}px ui-monospace, Menlo, Consolas, monospace`;
+  octx.fillText(`+proj=ortho +lon_0=${heroState.lon0.toFixed(2)} +lat_0=${heroState.lat0.toFixed(2)} +datum=WGS84 +units=m`, 18 * dpr, src.height + 40 * dpr);
+  const a = document.createElement("a");
+  a.href = out.toDataURL("image/png");
+  a.download = `moonproj-3d-globe.png`;
+  a.click();
+});
+
+// ==================== TAB 1: 21-PROJECTION LAB (ZERO-TWITCH!) ====================
 function fillProjectionSelect(sel) {
   const groups = new Map();
   for (const p of PROJECTION_CATALOG) {
@@ -328,7 +809,8 @@ const projSelect = $("projSelect");
 const compareProjSelect = $("compareProjSelect");
 fillProjectionSelect(projSelect);
 fillProjectionSelect(compareProjSelect);
-compareProjSelect.value = "eqearth";
+projSelect.value = "eqearth";
+compareProjSelect.value = "webmerc";
 
 const probeCitySelect = $("probeCitySelect");
 for (let i = 0; i < MAJOR_CITIES.length; i++) {
@@ -339,22 +821,21 @@ for (let i = 0; i < MAJOR_CITIES.length; i++) {
   probeCitySelect.appendChild(opt);
 }
 
-const defaultChinaFeature = NE_FEATURES.find((f) => f.code === "CHN") || NE_FEATURES[0];
-const countryMetricsCache = new Map();
-
 const studioState = {
-  projId: "ortho",
-  compareProjId: "eqearth",
+  projId: "eqearth",
+  compareProjId: "webmerc",
   splitCompare: false,
-  lon0: 105,
-  lat0: 32,
-  lat1: 25,
-  lat2: 47,
-  latTs: 30,
+  lon0: 105.0,
+  lat0: 32.0,
+  lat1: 25.0,
+  lat2: 47.0,
+  latTs: 30.0,
   zoom: 1.0,
   panX: 0,
   panY: 0,
-  dragMode: "rotate", // "rotate" | "pan" | "measure"
+  vx: 0,
+  vy: 0,
+  dragMode: "rotate",
   theme: "dark",
   probeLon: 116.3974,
   probeLat: 39.9093,
@@ -362,8 +843,6 @@ const studioState = {
   selectedFeature: defaultChinaFeature,
   measurePts: [],
   measureCache: null,
-  geoCircleCacheKey: "",
-  geoCircleRing: null,
   autoSpin: false,
   lastViewport: null,
   compareViewport: null,
@@ -380,8 +859,8 @@ function buildSpecForId(projId) {
     item,
     conicSign: lat1 + lat2 >= 0 ? 1 : -1,
     spec: item.build({
-      lon0: studioState.lon0,
-      lat0: studioState.lat0,
+      lon0: Number(studioState.lon0.toFixed(3)),
+      lat0: Number(studioState.lat0.toFixed(3)),
       lat1,
       lat2,
       latTs: studioState.latTs,
@@ -389,20 +868,7 @@ function buildSpecForId(projId) {
   };
 }
 
-function currentProjSpec() {
-  return buildSpecForId(studioState.projId);
-}
-
-function getCachedGeoCircle(lon, lat, radiusKm) {
-  const key = `${lon.toFixed(4)}|${lat.toFixed(4)}|${radiusKm}`;
-  if (studioState.geoCircleCacheKey === key && studioState.geoCircleRing) {
-    return studioState.geoCircleRing;
-  }
-  const cRes = parseRes(moonproj.geodesic_circle_json(lon, lat, radiusKm, 72));
-  studioState.geoCircleCacheKey = key;
-  studioState.geoCircleRing = cRes.ok ? cRes.ring : null;
-  return studioState.geoCircleRing;
-}
+function currentProjSpec() { return buildSpecForId(studioState.projId); }
 
 function describeLatTs(v, projId) {
   if (projId !== "cea") return `${v}°`;
@@ -422,21 +888,10 @@ function updateDynamicParamPanels(item) {
   $("latTsVal").textContent = describeLatTs(studioState.latTs, item.id);
 }
 
-function getCountryMetrics(feat) {
-  if (!feat) return null;
-  if (countryMetricsCache.has(feat.code)) return countryMetricsCache.get(feat.code);
-  const res = parseRes(moonproj.polygon_metrics_json(JSON.stringify(feat.rings)));
-  if (res.ok) {
-    countryMetricsCache.set(feat.code, res);
-    return res;
-  }
-  return null;
-}
-
 function updateSelectedCountryBanner() {
   const feat = studioState.selectedFeature;
   if (!feat) {
-    $("countryInfoText").innerHTML = `🌊 当前探测点位于海洋 — 点击任意陆地国家可实算 WGS84 椭球国土面积与周长`;
+    $("countryInfoText").innerHTML = `🌊 当前探测点位于海洋 — 点击任意国家可实算 WGS84 椭球国土面积与周长`;
     return;
   }
   const m = getCountryMetrics(feat);
@@ -444,7 +899,7 @@ function updateSelectedCountryBanner() {
     $("countryInfoText").innerHTML =
       `🏳️ 选中区域：<strong>${feat.zh} (${feat.name} · ${feat.code})</strong> — ` +
       `MoonBit 椭球面积 <strong style="color:var(--emerald)">${Math.round(m.area_km2).toLocaleString()} km²</strong> · ` +
-      `1:110m 轮廓周长 <strong>${Math.round(m.perimeter_km).toLocaleString()} km</strong>`;
+      `1:50m 轮廓周长 <strong>${Math.round(m.perimeter_km).toLocaleString()} km</strong>`;
   } else {
     $("countryInfoText").innerHTML = `🏳️ 选中区域：<strong>${feat.zh} (${feat.name} · ${feat.code})</strong>`;
   }
@@ -478,8 +933,7 @@ function updateMeasureBanner() {
 
 function updateProbeCard() {
   const { item, spec } = currentProjSpec();
-  const lon = studioState.probeLon;
-  const lat = studioState.probeLat;
+  const lon = studioState.probeLon, lat = studioState.probeLat;
   const dms = parseRes(moonproj.parse_format_dms_json(String(lon), String(lat)));
   $("mLonLat").textContent = `${lon.toFixed(3)}°, ${lat.toFixed(3)}°`;
   $("mLonLat").title = dms.ok ? `${dms.lon_dms}, ${dms.lat_dms}` : "";
@@ -494,10 +948,7 @@ function updateProbeCard() {
     $("mOmega").textContent = `${d.max_angular_distortion_deg.toFixed(3)}°`;
     $("mConv").textContent = `${d.meridian_convergence_deg.toFixed(3)}°`;
   } else {
-    $("mHK").textContent = "--";
-    $("mAreaScale").textContent = "--";
-    $("mOmega").textContent = "--";
-    $("mConv").textContent = "--";
+    $("mHK").textContent = "--"; $("mAreaScale").textContent = "--"; $("mOmega").textContent = "--"; $("mConv").textContent = "--";
   }
 
   if (studioState.splitCompare) {
@@ -513,7 +964,6 @@ function updateProbeCard() {
   updateSelectedCountryBanner();
 }
 
-// Reusable zero-JSON renderer for both primary & split-compare canvases
 function renderMapToCanvas(canvas, projId, cssHeight) {
   const { item, spec, conicSign } = buildSpecForId(projId);
   const pal = MAP_THEMES[studioState.theme];
@@ -540,36 +990,8 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
   const showCities = $("chkCities").checked;
   const showGeoCircle = $("chkGeoCircle").checked;
 
-  // Blazing-fast zero-JSON FixedArray batch projections!
-  const clippedCountries = preparePolygonsForProjection("countries", item.id, studioState.lon0, studioState.lat0, conicSign);
-  const countryFlat = projectPolysFlat(spec, clippedCountries);
-  const chinaFlat = showChina
-    ? projectPolysFlat(spec, preparePolygonsForProjection("china", item.id, studioState.lon0, studioState.lat0, conicSign))
-    : null;
-  const gratRegFlat = showGrat ? projectPreFlat(spec, GRAT_REG_FLAT) : null;
-  const gratEqFlat = showGrat ? projectPreFlat(spec, GRAT_EQ_FLAT) : null;
-  const gratSpecFlat = showGrat ? projectPreFlat(spec, GRAT_SPEC_FLAT) : null;
-
-  let oceanFlat = null;
-  if (item.globalFrame === "outline" || item.globalFrame === "merc") {
-    const maxLat = item.globalFrame === "merc" ? 84.5 : 89.5;
-    oceanFlat = projectPolysFlat(spec, buildOceanOutline(studioState.lon0, maxLat));
-  }
-
-  let bounds;
-  if (item.id === "ortho") {
-    const R = 6378137.0;
-    bounds = [-R * 1.05, -R * 1.05, R * 1.05, R * 1.05];
-  } else if (item.id === "gnom" || item.id === "tmerc" || item.id === "cass") {
-    bounds = [-1.35e7, -9.5e6, 1.35e7, 9.5e6];
-  } else if (item.id === "webmerc" || item.id === "merc") {
-    bounds = [-2.01e7, -1.65e7, 2.01e7, 1.65e7];
-  } else if (item.id === "stere") {
-    bounds = [-1.3e7, -1.3e7, 1.3e7, 1.3e7];
-  } else {
-    bounds = computeBoundsFlat([oceanFlat, countryFlat, gratRegFlat]);
-  }
-
+  // 100% lon_0-invariant analytical viewport bounds -> ZERO drag twitching on ALL 21 projections!
+  const bounds = getAnalyticalBounds(item, spec, studioState.lon0, conicSign, moonproj.project_flat_coords);
   const [minX, minY, maxX, maxY] = bounds;
   const padX = 20, padTop = 46, padBottom = 18;
   const spanX = Math.max(maxX - minX, 1);
@@ -588,7 +1010,19 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
   const projWidthPx = spanX * scale;
   const maxJump = projWidthPx * 0.35;
 
-  // 1. Ocean Sphere / Projection Outline
+  const clippedCountries = preparePolygonsForProjection("countries", item.id, studioState.lon0, studioState.lat0, conicSign);
+  const countryFlat = projectPolysFlat(spec, clippedCountries);
+  const chinaFlat = showChina
+    ? projectPolysFlat(spec, preparePolygonsForProjection("china", item.id, studioState.lon0, studioState.lat0, conicSign))
+    : null;
+
+  let oceanFlat = null;
+  if (item.globalFrame === "outline" || item.globalFrame === "merc") {
+    const maxLat = item.globalFrame === "merc" ? 84.5 : 89.5;
+    oceanFlat = projectPolysFlat(spec, buildOceanOutline(studioState.lon0, maxLat));
+  }
+
+  // 1. Ocean Sphere / Projection Outline Backdrop
   if (item.id === "ortho") {
     const Rpx = 6378137.0 * scale;
     const grad = ctx.createRadialGradient(cx - Rpx * 0.28, cy - Rpx * 0.28, Rpx * 0.06, cx, cy, Rpx * 1.04);
@@ -603,7 +1037,7 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
     ctx.lineWidth = 1.8;
     ctx.strokeStyle = pal.oceanStroke;
     ctx.shadowColor = pal.oceanGlow;
-    ctx.shadowBlur = 24;
+    ctx.shadowBlur = 22;
     ctx.stroke();
     ctx.restore();
   } else if (oceanFlat) {
@@ -613,51 +1047,67 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
     grad.addColorStop(1, pal.oceanGrad[2]);
     ctx.save();
     ctx.shadowColor = pal.oceanGlow;
-    ctx.shadowBlur = 16;
+    ctx.shadowBlur = 14;
     drawFlatPolygons(ctx, oceanFlat, toScreen, pal.oceanStroke, grad, 1.5, projWidthPx * 1.5);
     ctx.restore();
   }
 
-  // 2. Graticules
+  // 2. Graticules (filtered for strip projections tmerc/cass to avoid folding flicker)
   if (showGrat) {
-    drawFlatLines(ctx, gratRegFlat, toScreen, pal.gratReg, 0.85, maxJump);
-    ctx.save();
-    ctx.setLineDash([5, 4]);
-    drawFlatLines(ctx, gratEqFlat, toScreen, pal.gratEq, 1.1, maxJump);
-    ctx.setLineDash([2, 4]);
-    drawFlatLines(ctx, gratSpecFlat, toScreen, pal.gratSpec, 0.9, maxJump);
-    ctx.restore();
+    if (item.id === "tmerc" || item.id === "cass") {
+      const stripGrat = [];
+      for (let off = -60; off <= 60; off += 15) {
+        const lo = wrapLon180(studioState.lon0 + off);
+        const line = [];
+        for (let la = -84; la <= 84; la += 4) line.push([lo, la]);
+        stripGrat.push(line);
+      }
+      for (let la = -60; la <= 60; la += 30) {
+        const line = [];
+        for (let off = -70; off <= 70; off += 4) line.push([wrapLon180(studioState.lon0 + off), la]);
+        stripGrat.push(line);
+      }
+      drawFlatLines(ctx, projectPolysFlat(spec, stripGrat), toScreen, pal.gratReg, 0.85, maxJump);
+    } else {
+      drawFlatLines(ctx, projectPreFlat(spec, GRAT_REG_FLAT), toScreen, pal.gratReg, 0.85, maxJump);
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      drawFlatLines(ctx, projectPreFlat(spec, GRAT_EQ_FLAT), toScreen, pal.gratEq, 1.1, maxJump);
+      ctx.setLineDash([2, 4]);
+      drawFlatLines(ctx, projectPreFlat(spec, GRAT_SPEC_FLAT), toScreen, pal.gratSpec, 0.9, maxJump);
+      ctx.restore();
+    }
   }
 
-  // 3. 177-Country Natural Earth Landmasses
+  // 3. 1:50m 225-Country Natural Earth Landmasses
   const landGrad = ctx.createLinearGradient(0, padTop, 0, h - padBottom);
   if (studioState.theme === "dark") {
-    landGrad.addColorStop(0, "rgba(54, 102, 148, 0.92)");
-    landGrad.addColorStop(0.5, "rgba(42, 84, 126, 0.92)");
-    landGrad.addColorStop(1, "rgba(35, 72, 112, 0.92)");
+    landGrad.addColorStop(0, "rgba(56, 106, 152, 0.92)");
+    landGrad.addColorStop(0.5, "rgba(42, 85, 128, 0.92)");
+    landGrad.addColorStop(1, "rgba(33, 69, 108, 0.92)");
   } else {
     landGrad.addColorStop(0, "#f7f3e3");
     landGrad.addColorStop(0.5, "#efe8d2");
     landGrad.addColorStop(1, "#e7dfc6");
   }
-  drawFlatPolygons(ctx, countryFlat, toScreen, pal.landStroke, landGrad, 0.85, maxJump);
+  drawFlatPolygons(ctx, countryFlat, toScreen, pal.landStroke, landGrad, 0.78, maxJump);
 
   // 4. Highlighted China
   if (showChina && chinaFlat) {
-    drawFlatPolygons(ctx, chinaFlat, toScreen, pal.chinaStroke, pal.chinaFill, 1.65, maxJump);
+    drawFlatPolygons(ctx, chinaFlat, toScreen, pal.chinaStroke, pal.chinaFill, 1.6, maxJump);
   }
 
-  // 4b. Selected & Hovered Country Highlights
+  // 4b. Selected & Hovered Country
   if (studioState.selectedFeature && (!showChina || studioState.selectedFeature.code !== "CHN")) {
     const selFlat = projectPolysFlat(spec, prepareCustomRingsForProjection(studioState.selectedFeature.rings, item.id, studioState.lon0, studioState.lat0, conicSign));
-    drawFlatPolygons(ctx, selFlat, toScreen, pal.selectStroke, pal.selectFill, 1.8, maxJump);
+    drawFlatPolygons(ctx, selFlat, toScreen, pal.selectStroke, pal.selectFill, 1.75, maxJump);
   }
   if (studioState.hoveredFeature && studioState.hoveredFeature !== studioState.selectedFeature) {
     const hovFlat = projectPolysFlat(spec, prepareCustomRingsForProjection(studioState.hoveredFeature.rings, item.id, studioState.lon0, studioState.lat0, conicSign));
-    drawFlatPolygons(ctx, hovFlat, toScreen, pal.hoverStroke, pal.hoverFill, 1.5, maxJump);
+    drawFlatPolygons(ctx, hovFlat, toScreen, pal.hoverStroke, pal.hoverFill, 1.45, maxJump);
   }
 
-  // 4c. Cached Geodesic Equal-Distance Circle around Probe Point
+  // 4c. Cached Geodesic Equal-Distance Circle
   if (showGeoCircle) {
     const radKm = Number($("geoCircleRadius").value) || 2500;
     const rawRing = getCachedGeoCircle(studioState.probeLon, studioState.probeLat, radKm);
@@ -665,44 +1115,46 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
       const circleFlat = projectPolysFlat(spec, prepareCustomRingsForProjection([rawRing], item.id, studioState.lon0, studioState.lat0, conicSign));
       ctx.save();
       ctx.setLineDash([6, 4]);
-      drawFlatPolygons(ctx, circleFlat, toScreen, pal.circleStroke, pal.circleFill, 1.75, maxJump);
+      drawFlatPolygons(ctx, circleFlat, toScreen, pal.circleStroke, pal.circleFill, 1.7, maxJump);
       ctx.restore();
     }
   }
 
-  // 5. Tissot Indicatrix Ellipses
+  // 5. Tissot Indicatrix Ellipses (with singularity & strip guards so nothing flickers/explodes!)
   if (showTissot) {
-    const radiusM = item.id === "gnom" ? 210000 : 360000;
+    const radiusM = item.id === "gnom" ? 210000 : 350000;
     const tRes = parseRes(moonproj.sample_tissot_grid_json(spec, radiusM));
+    const maxEllipsePx = w * 0.14;
     if (tRes.ok) {
       for (const el of tRes.ellipses) {
+        if ((item.id === "tmerc" || item.id === "cass") && Math.abs(wrapLon180(el.lon - studioState.lon0)) > 66) continue;
+        if (item.id === "lcc" && ((conicSign > 0 && el.lat < -50) || (conicSign < 0 && el.lat > 50))) continue;
         const areaErr = Math.abs(el.areal_scale - 1.0);
         const angErr = el.omega_deg;
-        let fill = "rgba(52, 211, 153, 0.25)";
-        let stroke = "rgba(16, 185, 129, 0.9)";
-        if (areaErr > 0.7 || angErr > 35) {
-          fill = "rgba(251, 113, 133, 0.26)";
-          stroke = "rgba(244, 63, 94, 0.9)";
-        } else if (areaErr > 0.15 || angErr > 10) {
-          fill = "rgba(245, 158, 11, 0.25)";
-          stroke = "rgba(217, 119, 6, 0.9)";
-        }
-        ctx.beginPath();
+        let fill = "rgba(52, 211, 153, 0.25)", stroke = "rgba(16, 185, 129, 0.9)";
+        if (areaErr > 0.7 || angErr > 35) { fill = "rgba(251, 113, 133, 0.26)"; stroke = "rgba(244, 63, 94, 0.9)"; }
+        else if (areaErr > 0.15 || angErr > 10) { fill = "rgba(245, 158, 11, 0.25)"; stroke = "rgba(217, 119, 6, 0.9)"; }
         let valid = true, prevX = 0, prevY = 0;
+        let eMinX = Infinity, eMaxX = -Infinity, eMinY = Infinity, eMaxY = -Infinity;
+        const sPts = [];
         for (let k = 0; k < el.ring.length; k++) {
           const [sx, sy] = toScreen(el.ring[k][0], el.ring[k][1]);
-          if (k > 0 && Math.hypot(sx - prevX, sy - prevY) > maxJump * 0.7) { valid = false; break; }
-          if (k === 0) ctx.moveTo(sx, sy);
-          else ctx.lineTo(sx, sy);
+          if (!Number.isFinite(sx) || !Number.isFinite(sy)) { valid = false; break; }
+          if (k > 0 && Math.hypot(sx - prevX, sy - prevY) > maxJump * 0.65) { valid = false; break; }
+          if (sx < eMinX) eMinX = sx; if (sx > eMaxX) eMaxX = sx;
+          if (sy < eMinY) eMinY = sy; if (sy > eMaxY) eMaxY = sy;
+          sPts.push([sx, sy]);
           prevX = sx; prevY = sy;
         }
-        if (valid) {
+        if (valid && (eMaxX - eMinX) < maxEllipsePx && (eMaxY - eMinY) < maxEllipsePx) {
+          ctx.beginPath();
+          for (let k = 0; k < sPts.length; k++) {
+            if (k === 0) ctx.moveTo(sPts[k][0], sPts[k][1]);
+            else ctx.lineTo(sPts[k][0], sPts[k][1]);
+          }
           ctx.closePath();
-          ctx.fillStyle = fill;
-          ctx.fill();
-          ctx.strokeStyle = stroke;
-          ctx.lineWidth = 1.05;
-          ctx.stroke();
+          ctx.fillStyle = fill; ctx.fill();
+          ctx.strokeStyle = stroke; ctx.lineWidth = 1.0; ctx.stroke();
         }
       }
     }
@@ -712,59 +1164,50 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
   if (studioState.measurePts.length > 0) {
     const mRes = studioState.measureCache;
     if (mRes && mRes.paths) {
-      // Closed shaded area when >= 3 vertices
       if (studioState.measurePts.length >= 3 && mRes.closing_path) {
         const fullRing = [];
         for (const seg of mRes.paths) for (const pt of seg) fullRing.push(pt);
         for (const pt of mRes.closing_path) fullRing.push(pt);
         const clippedArea = prepareCustomRingsForProjection([fullRing], item.id, studioState.lon0, studioState.lat0, conicSign);
-        const areaFlat = projectPolysFlat(spec, clippedArea);
-        drawFlatPolygons(ctx, areaFlat, toScreen, "rgba(52, 211, 153, 0.45)", "rgba(16, 185, 129, 0.2)", 1.3, maxJump);
+        drawFlatPolygons(ctx, projectPolysFlat(spec, clippedArea), toScreen, "rgba(52, 211, 153, 0.45)", "rgba(16, 185, 129, 0.2)", 1.3, maxJump);
       }
-      // Glowing emerald geodesic polyline arcs
-      const arcsFlat = projectPolysFlat(spec, mRes.paths);
       ctx.save();
       ctx.shadowColor = "rgba(52, 211, 153, 0.75)";
       ctx.shadowBlur = 8;
-      drawFlatLines(ctx, arcsFlat, toScreen, "#34d399", 2.6, maxJump);
+      drawFlatLines(ctx, projectPolysFlat(spec, mRes.paths), toScreen, "#34d399", 2.6, maxJump);
       ctx.restore();
     }
-    // Numbered ruler vertex pins
     const vFlat = moonproj.project_flat_coords(spec, studioState.measurePts.flatMap((p) => p));
     ctx.font = "700 10px ui-monospace, monospace";
     for (let i = 0; i < studioState.measurePts.length; i++) {
       const vx = vFlat[i * 2], vy = vFlat[i * 2 + 1];
       if (!Number.isFinite(vx) || !Number.isFinite(vy)) continue;
       const [sx, sy] = toScreen(vx, vy);
-      ctx.beginPath();
-      ctx.arc(sx, sy, 6.5, 0, Math.PI * 2);
-      ctx.fillStyle = "#10b981";
-      ctx.fill();
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1.8;
-      ctx.stroke();
-      ctx.fillStyle = "#041322";
-      ctx.fillText(String(i + 1), sx - 3, sy + 3.5);
+      ctx.beginPath(); ctx.arc(sx, sy, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#10b981"; ctx.fill();
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.8; ctx.stroke();
+      ctx.fillStyle = "#041322"; ctx.fillText(String(i + 1), sx - 3, sy + 3.5);
     }
   }
 
-  // 6. Cities (projected in 1 single zero-JSON flat batch call!)
+  // 6. Cities (1 batch call)
   if (showCities) {
     const cityXY = moonproj.project_flat_coords(spec, CITIES_FLAT);
     ctx.font = "600 11px -apple-system, BlinkMacSystemFont, sans-serif";
-    const visibleCities = [];
-    const placedBoxes = [];
+    const visibleCities = [], placedBoxes = [];
     for (let i = 0; i < MAJOR_CITIES.length; i++) {
+      const c = MAJOR_CITIES[i];
+      if ((item.id === "tmerc" || item.id === "cass") && Math.abs(wrapLon180(c.lon - studioState.lon0)) > 72) continue;
       const x = cityXY[i * 2], y = cityXY[i * 2 + 1];
       if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
       const [sx, sy] = toScreen(x, y);
       if (sx < 10 || sx > w - 10 || sy < 44 || sy > h - 10) continue;
-      visibleCities.push({ c: MAJOR_CITIES[i], sx, sy });
+      visibleCities.push({ c, sx, sy });
       placedBoxes.push([sx - 4, sy - 4, sx + 4, sy + 4]);
     }
     for (const { c, sx, sy } of visibleCities) {
       ctx.beginPath();
-      ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 3.1, 0, Math.PI * 2);
       ctx.fillStyle = c.name === "北京" ? "#f59e0b" : pal.cityDot;
       ctx.fill();
       ctx.strokeStyle = pal.labelHalo;
@@ -772,19 +1215,11 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
       ctx.stroke();
 
       const tw = ctx.measureText(c.name).width;
-      const candidates = [
-        [sx + 7, sy + 4],
-        [sx - tw - 7, sy + 4],
-        [sx + 7, sy - 7],
-        [sx - tw - 7, sy - 7],
-      ];
-      for (const [lx, ly] of candidates) {
+      const cands = [[sx + 7, sy + 4], [sx - tw - 7, sy + 4], [sx + 7, sy - 7], [sx - tw - 7, sy - 7]];
+      for (const [lx, ly] of cands) {
         const box = [lx - 2, ly - 10, lx + tw + 2, ly + 2];
         if (box[0] < 6 || box[2] > w - 6 || box[1] < 44 || box[3] > h - 6) continue;
-        const collides = placedBoxes.some(
-          (b) => !(box[2] <= b[0] || box[0] >= b[2] || box[3] <= b[1] || box[1] >= b[3])
-        );
-        if (!collides) {
+        if (!placedBoxes.some((b) => !(box[2] <= b[0] || box[0] >= b[2] || box[3] <= b[1] || box[1] >= b[3]))) {
           ctx.lineWidth = 3;
           ctx.strokeStyle = pal.labelHalo;
           ctx.strokeText(c.name, lx, ly);
@@ -801,32 +1236,13 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
   const pXY = moonproj.project_flat_coords(spec, [studioState.probeLon, studioState.probeLat]);
   if (Number.isFinite(pXY[0]) && Number.isFinite(pXY[1])) {
     const [px, py] = toScreen(pXY[0], pXY[1]);
-    ctx.beginPath();
-    ctx.arc(px, py, 7, 0, Math.PI * 2);
-    ctx.strokeStyle = "#facc15";
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(px, py, 2.2, 0, Math.PI * 2);
-    ctx.fillStyle = "#facc15";
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2);
+    ctx.strokeStyle = "#facc15"; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = "#facc15"; ctx.fill();
   }
 
   return { toScreen, fromScreen, spec, cx0, cy0, item };
-}
-
-// Round-trip verified screen -> WGS84 inverse (eliminates phantom hits outside oval map silhouettes!)
-function invertScreenSafe(vp, sx, sy) {
-  if (!vp) return null;
-  const [mx, my] = vp.fromScreen(sx, sy);
-  const inv = parseRes(moonproj.transform_point_json(vp.spec, "EPSG:4326", mx, my));
-  if (!inv.ok || !Number.isFinite(inv.x) || !Number.isFinite(inv.y) || Math.abs(inv.y) > 90) return null;
-  // Verify forward re-projection lands right back under cursor (prevents antimeridian wrap ghost hits!)
-  if (Number.isFinite(inv.back_x) && Number.isFinite(inv.back_y)) {
-    const [bsx, bsy] = vp.toScreen(inv.back_x, inv.back_y);
-    if (Math.hypot(bsx - sx, bsy - sy) > 14) return null;
-  }
-  return { lon: inv.x, lat: inv.y };
 }
 
 let renderQueued = false;
@@ -842,18 +1258,17 @@ function scheduleStudioRender() {
 function renderStudio() {
   const t0 = performance.now();
   const { item, spec } = currentProjSpec();
-
   updateDynamicParamPanels(item);
   $("activeProjStr").textContent = spec;
   $("projNote").textContent = item.note;
   const extraHud =
-    item.paramMode === "globe" ? ` lat_0=${studioState.lat0}°` :
+    item.paramMode === "globe" ? ` lat_0=${studioState.lat0.toFixed(1)}°` :
     item.paramMode === "conic" ? ` lat_1=${studioState.lat1}° lat_2=${studioState.lat2}°` :
     item.paramMode === "lat_ts" ? ` lat_ts=${studioState.latTs}°` : "";
-  $("hudProj").textContent = `${item.id} · lon_0=${studioState.lon0}°${extraHud} · ${studioState.zoom.toFixed(1)}×`;
+  $("hudProj").textContent = `${item.id} · lon_0=${studioState.lon0.toFixed(1)}°${extraHud} · ${studioState.zoom.toFixed(1)}×`;
   $("zoomVal").textContent = `${studioState.zoom.toFixed(1)}×`;
 
-  const hCss = studioState.splitCompare ? 520 : 580;
+  const hCss = studioState.splitCompare ? 510 : 560;
   studioState.lastViewport = renderMapToCanvas($("mapCanvas"), studioState.projId, hCss);
 
   if (studioState.splitCompare) {
@@ -865,20 +1280,22 @@ function renderStudio() {
   }
 
   const dt = performance.now() - t0;
-  $("hudRenderMs").textContent = `${studioState.splitCompare ? "双图 354 国" : "177 国"} · ${dt.toFixed(1)} ms`;
+  $("hudRenderMs").textContent = `${studioState.splitCompare ? "双图 1:50m" : "1:50m · 225 国"} · ${dt.toFixed(1)} ms`;
   updateProbeCard();
 }
 
-// Studio Controls Wiring
+// Studio Controls
 projSelect.addEventListener("change", () => {
   studioState.projId = projSelect.value;
   studioState.zoom = 1.0;
   studioState.panX = 0;
   studioState.panY = 0;
+  studioState.vx = 0;
+  studioState.vy = 0;
   if (studioState.projId === "stere" && Math.abs(studioState.lat0) < 60) {
     studioState.lat0 = 90;
     $("lat0Slider").value = 90;
-    $("lat0Val").textContent = "90°";
+    $("lat0Val").textContent = "90.0°";
   }
   if (studioState.splitCompare && studioState.compareProjId === studioState.projId) {
     studioState.compareProjId = studioState.projId === "eqearth" ? "webmerc" : "eqearth";
@@ -906,14 +1323,16 @@ $("btnSplitCompare").addEventListener("click", () => {
 });
 
 $("lon0Slider").addEventListener("input", (e) => {
+  studioState.vx = 0;
   studioState.lon0 = Number(e.target.value);
-  $("lon0Val").textContent = `${studioState.lon0}°`;
+  $("lon0Val").textContent = `${studioState.lon0.toFixed(1)}°`;
   scheduleStudioRender();
 });
 
 $("lat0Slider").addEventListener("input", (e) => {
+  studioState.vy = 0;
   studioState.lat0 = Number(e.target.value);
-  $("lat0Val").textContent = `${studioState.lat0}°`;
+  $("lat0Val").textContent = `${studioState.lat0.toFixed(1)}°`;
   scheduleStudioRender();
 });
 
@@ -940,31 +1359,25 @@ document.querySelectorAll(".conic-preset").forEach((btn) => {
     studioState.lon0 = Number(btn.dataset.lo);
     studioState.lat1 = Number(btn.dataset.l1);
     studioState.lat2 = Number(btn.dataset.l2);
-    studioState.panX = 0;
-    studioState.panY = 0;
+    studioState.panX = 0; studioState.panY = 0;
     $("lon0Slider").value = studioState.lon0;
-    $("lon0Val").textContent = `${studioState.lon0}°`;
+    $("lon0Val").textContent = `${studioState.lon0.toFixed(1)}°`;
     $("lat1Slider").value = studioState.lat1;
     $("lat2Slider").value = studioState.lat2;
     scheduleStudioRender();
   });
 });
 
-$("latTsSlider").addEventListener("input", (e) => {
-  studioState.latTs = Number(e.target.value);
-  scheduleStudioRender();
-});
+$("latTsSlider").addEventListener("input", (e) => { studioState.latTs = Number(e.target.value); scheduleStudioRender(); });
 document.querySelectorAll(".latts-preset").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    studioState.latTs = Number(btn.dataset.ts);
-    $("latTsSlider").value = studioState.latTs;
-    scheduleStudioRender();
-  });
+  btn.addEventListener("click", () => { studioState.latTs = Number(btn.dataset.ts); $("latTsSlider").value = studioState.latTs; scheduleStudioRender(); });
 });
 
 for (const id of ["chkGraticule", "chkTissot", "chkChina", "chkCities", "chkGeoCircle", "geoCircleRadius"]) {
   $(id).addEventListener("change", scheduleStudioRender);
 }
+
+let dragging = false, dragMoved = false, dragForcePan = false, lastMx = 0, lastMy = 0;
 
 function setDragMode(mode) {
   studioState.dragMode = mode;
@@ -982,15 +1395,9 @@ $("modeRotate").addEventListener("click", () => setDragMode("rotate"));
 $("modePan").addEventListener("click", () => setDragMode("pan"));
 $("modeMeasure").addEventListener("click", () => setDragMode(studioState.dragMode === "measure" ? "rotate" : "measure"));
 
-$("btnMeasureUndo").addEventListener("click", () => {
-  studioState.measurePts.pop();
-  updateMeasureBanner();
-  scheduleStudioRender();
-});
+$("btnMeasureUndo").addEventListener("click", () => { studioState.measurePts.pop(); updateMeasureBanner(); scheduleStudioRender(); });
 $("btnMeasureClear").addEventListener("click", () => {
-  studioState.measurePts = [];
-  studioState.measureCache = null;
-  updateMeasureBanner();
+  studioState.measurePts = []; studioState.measureCache = null; updateMeasureBanner();
   if (studioState.dragMode !== "measure") $("measureBar").style.display = "none";
   scheduleStudioRender();
 });
@@ -1013,10 +1420,8 @@ function zoomAtScreenPoint(nextZoomRaw, anchorSx, anchorSy) {
   const ratio = nextZoom / studioState.zoom;
   if (studioState.lastViewport && anchorSx !== undefined && anchorSy !== undefined) {
     const { cx0, cy0 } = studioState.lastViewport;
-    const oldCx = cx0 + studioState.panX;
-    const oldCy = cy0 + studioState.panY;
-    studioState.panX = (anchorSx - (anchorSx - oldCx) * ratio) - cx0;
-    studioState.panY = (anchorSy - (anchorSy - oldCy) * ratio) - cy0;
+    studioState.panX = (anchorSx - (anchorSx - (cx0 + studioState.panX)) * ratio) - cx0;
+    studioState.panY = (anchorSy - (anchorSy - (cy0 + studioState.panY)) * ratio) - cy0;
   } else {
     studioState.panX *= ratio;
     studioState.panY *= ratio;
@@ -1027,22 +1432,13 @@ function zoomAtScreenPoint(nextZoomRaw, anchorSx, anchorSy) {
 
 $("btnZoomIn").addEventListener("click", () => zoomAtScreenPoint(studioState.zoom * 1.28));
 $("btnZoomOut").addEventListener("click", () => zoomAtScreenPoint(studioState.zoom / 1.28));
-$("btnZoomReset").addEventListener("click", () => {
-  studioState.zoom = 1.0;
-  studioState.panX = 0;
-  studioState.panY = 0;
-  scheduleStudioRender();
-});
+$("btnZoomReset").addEventListener("click", () => { studioState.zoom = 1.0; studioState.panX = 0; studioState.panY = 0; scheduleStudioRender(); });
 
 function setView(lo, la) {
-  studioState.lon0 = lo;
-  studioState.lat0 = la;
-  studioState.panX = 0;
-  studioState.panY = 0;
-  $("lon0Slider").value = lo;
-  $("lat0Slider").value = la;
-  $("lon0Val").textContent = `${lo}°`;
-  $("lat0Val").textContent = `${la}°`;
+  studioState.vx = 0; studioState.vy = 0;
+  studioState.lon0 = lo; studioState.lat0 = la; studioState.panX = 0; studioState.panY = 0;
+  $("lon0Slider").value = lo; $("lat0Slider").value = la;
+  $("lon0Val").textContent = `${lo.toFixed(1)}°`; $("lat0Val").textContent = `${la.toFixed(1)}°`;
   scheduleStudioRender();
 }
 $("viewChina").addEventListener("click", () => setView(105, 32));
@@ -1052,14 +1448,12 @@ $("viewSouth").addEventListener("click", () => setView(0, -90));
 
 probeCitySelect.addEventListener("change", () => {
   const c = MAJOR_CITIES[Number(probeCitySelect.value)];
-  studioState.probeLon = c.lon;
-  studioState.probeLat = c.lat;
+  studioState.probeLon = c.lon; studioState.probeLat = c.lat;
   const hit = findCountryAtLonLat(c.lon, c.lat);
   if (hit) studioState.selectedFeature = hit;
   scheduleStudioRender();
 });
 
-// High-Res PNG Poster Exporter (supports both Single and Split Compare!)
 $("btnExportPng").addEventListener("click", () => {
   const srcL = $("mapCanvas");
   const srcR = studioState.splitCompare ? $("compareCanvas") : null;
@@ -1075,70 +1469,28 @@ $("btnExportPng").addEventListener("click", () => {
   octx.fillRect(0, 0, out.width, out.height);
   octx.drawImage(srcL, 0, 0);
   if (srcR) octx.drawImage(srcR, srcL.width + gap, 0);
-
   octx.fillStyle = studioState.theme === "light" ? "#f8fafc" : "#070d1a";
   octx.fillRect(0, srcL.height, out.width, footerH);
-  octx.strokeStyle = studioState.theme === "light" ? "#cbd5e1" : "rgba(56,189,248,0.35)";
-  octx.lineWidth = dpr;
-  octx.beginPath();
-  octx.moveTo(0, srcL.height);
-  octx.lineTo(out.width, srcL.height);
-  octx.stroke();
-
   const cmpTitle = srcR ? `  vs  ${buildSpecForId(studioState.compareProjId).item.name}` : "";
   octx.fillStyle = studioState.theme === "light" ? "#0f172a" : "#f1f5f9";
   octx.font = `700 ${Math.round(13 * dpr)}px -apple-system, BlinkMacSystemFont, sans-serif`;
-  octx.fillText(`moonproj Studio — ${item.name}${cmpTitle}`, 16 * dpr, srcL.height + 22 * dpr);
+  octx.fillText(`moonproj Studio (1:50m) — ${item.name}${cmpTitle}`, 16 * dpr, srcL.height + 22 * dpr);
   octx.fillStyle = studioState.theme === "light" ? "#475569" : "#94a3b8";
   octx.font = `${Math.round(11 * dpr)}px ui-monospace, Menlo, Consolas, monospace`;
   octx.fillText(`${spec}   |   Probe: (${studioState.probeLon.toFixed(3)}°, ${studioState.probeLat.toFixed(3)}°)`, 16 * dpr, srcL.height + 41 * dpr);
-
   const a = document.createElement("a");
   a.href = out.toDataURL("image/png");
-  a.download = `moonproj-${item.id}${srcR ? `-vs-${studioState.compareProjId}` : ""}-lon${studioState.lon0}.png`;
+  a.download = `moonproj-${item.id}${srcR ? `-vs-${studioState.compareProjId}` : ""}.png`;
   a.click();
 });
 
-// Send Probe Point to Tab 2 Workbench
-$("btnSendToWorkbench").addEventListener("click", () => {
-  const lon = Number(studioState.probeLon.toFixed(6));
-  const lat = Number(studioState.probeLat.toFixed(6));
-  $("wbSrcPreset").value = "EPSG:4326";
-  $("wbInX").value = String(lon);
-  $("wbInY").value = String(lat);
-  $("gridLon").value = lon;
-  $("gridLat").value = lat;
-  $("obsLon").value = lon;
-  $("obsLat").value = lat;
-  const gcj = parseRes(moonproj.china_transform_json("wgs84_to_gcj02", lon, lat));
-  if (gcj.ok) {
-    $("chinaMode").value = "gcj02_to_wgs84";
-    $("chinaLon").value = gcj.lon.toFixed(6);
-    $("chinaLat").value = gcj.lat.toFixed(6);
-  }
-  const recs = parseRes(moonproj.recommend_epsg_json(lon, lat));
-  if (recs.ok && recs.results.length > 0) {
-    const best = `EPSG:${recs.results[0].code}`;
-    $("wbDstCustom").value = best;
-    $("crsSpecInput").value = best;
-  }
-  runWbTransform();
-  refreshEpsgList(lon, lat);
-  runCrsConvert();
-  runGridEncode();
-  runChinaTransform();
-  runTopocentric();
-  switchTab("workbench");
-});
-
-// Bind interactive mouse drag, wheel zoom, hover & click to BOTH map canvases
-let dragging = false, dragMoved = false, dragForcePan = false, lastMx = 0, lastMy = 0;
+$("btnSendToWorkbench").addEventListener("click", () => sendPointToWorkbench(studioState.probeLon, studioState.probeLat));
 
 function attachMapInteractions(canvas, getVp) {
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
     const rect = canvas.getBoundingClientRect();
-    const factor = e.deltaY < 0 ? 1.16 : 1 / 1.16;
+    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
     zoomAtScreenPoint(studioState.zoom * factor, e.clientX - rect.left, e.clientY - rect.top);
   }, { passive: false });
 
@@ -1148,11 +1500,11 @@ function attachMapInteractions(canvas, getVp) {
     dragMoved = false;
     if (studioState.dragMode === "measure" && !e.shiftKey && e.button === 0) return;
     dragging = true;
+    studioState.vx = 0; studioState.vy = 0;
     dragForcePan = studioState.dragMode === "pan" || e.shiftKey || e.button === 1 || e.button === 2;
-    lastMx = e.clientX;
-    lastMy = e.clientY;
+    lastMx = e.clientX; lastMy = e.clientY;
     studioState.autoSpin = false;
-    $("btnAutoSpin").textContent = "▶ 自动旋转";
+    $("btnAutoSpin").textContent = "▶ 旋转";
   });
 
   canvas.addEventListener("mousemove", (e) => {
@@ -1162,29 +1514,18 @@ function attachMapInteractions(canvas, getVp) {
     const rect = canvas.getBoundingClientRect();
     const geo = invertScreenSafe(vp, e.clientX - rect.left, e.clientY - rect.top);
     if (geo) {
-      const ns = geo.lat >= 0 ? "N" : "S";
-      const ew = geo.lon >= 0 ? "E" : "W";
+      const ns = geo.lat >= 0 ? "N" : "S", ew = geo.lon >= 0 ? "E" : "W";
       const hit = findCountryAtLonLat(geo.lon, geo.lat);
-      const labelPrefix = hit ? `🏳️ ${hit.zh} (${hit.code})` : "🌊 海洋";
-      $("hudHover").textContent = `${labelPrefix} · ${Math.abs(geo.lon).toFixed(2)}°${ew}, ${Math.abs(geo.lat).toFixed(2)}°${ns}`;
-      if (hit !== studioState.hoveredFeature) {
-        studioState.hoveredFeature = hit;
-        scheduleStudioRender();
-      }
+      $("hudHover").textContent = `${hit ? `🏳️ ${hit.zh} (${hit.code})` : "🌊 海洋"} · ${Math.abs(geo.lon).toFixed(2)}°${ew}, ${Math.abs(geo.lat).toFixed(2)}°${ns}`;
+      if (hit !== studioState.hoveredFeature) { studioState.hoveredFeature = hit; scheduleStudioRender(); }
     } else {
-      $("hudHover").textContent = "拖拽旋转 · Shift/平移拖动 · 滚轮对准光标缩放";
-      if (studioState.hoveredFeature !== null) {
-        studioState.hoveredFeature = null;
-        scheduleStudioRender();
-      }
+      $("hudHover").textContent = "拖拽平滑旋转 · Shift/平移拖动 · 滚轮对准光标缩放";
+      if (studioState.hoveredFeature !== null) { studioState.hoveredFeature = null; scheduleStudioRender(); }
     }
   });
 
   canvas.addEventListener("mouseleave", () => {
-    if (studioState.hoveredFeature !== null) {
-      studioState.hoveredFeature = null;
-      scheduleStudioRender();
-    }
+    if (studioState.hoveredFeature !== null) { studioState.hoveredFeature = null; scheduleStudioRender(); }
   });
 
   canvas.addEventListener("click", (e) => {
@@ -1194,7 +1535,6 @@ function attachMapInteractions(canvas, getVp) {
     const rect = canvas.getBoundingClientRect();
     const geo = invertScreenSafe(vp, e.clientX - rect.left, e.clientY - rect.top);
     if (!geo) return;
-
     if (studioState.dragMode === "measure") {
       studioState.measurePts.push([Number(geo.lon.toFixed(4)), Number(geo.lat.toFixed(4))]);
       $("measureBar").style.display = "flex";
@@ -1202,7 +1542,6 @@ function attachMapInteractions(canvas, getVp) {
       scheduleStudioRender();
       return;
     }
-
     studioState.probeLon = geo.lon;
     studioState.probeLat = geo.lat;
     studioState.selectedFeature = findCountryAtLonLat(geo.lon, geo.lat);
@@ -1213,7 +1552,25 @@ function attachMapInteractions(canvas, getVp) {
 attachMapInteractions($("mapCanvas"), () => studioState.lastViewport);
 attachMapInteractions($("compareCanvas"), () => studioState.compareViewport);
 
+// Unified smooth float drag handler for BOTH Hero 3D Globe & Projection Lab
 window.addEventListener("mousemove", (e) => {
+  if (heroState.dragging) {
+    const dx = e.clientX - heroState.lastMx;
+    const dy = e.clientY - heroState.lastMy;
+    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) heroState.dragMoved = true;
+    heroState.lastMx = e.clientX;
+    heroState.lastMy = e.clientY;
+    const sens = 0.34 / Math.sqrt(heroState.zoom);
+    const dLon = -dx * sens;
+    const dLat = dy * sens;
+    heroState.lon0 = wrapLon180(heroState.lon0 + dLon);
+    heroState.lat0 = Math.max(-89.5, Math.min(89.5, heroState.lat0 + dLat));
+    heroState.vx = heroState.vx * 0.4 + dLon * 0.6;
+    heroState.vy = heroState.vy * 0.4 + dLat * 0.6;
+    requestHeroRender();
+    return;
+  }
+
   if (!dragging) return;
   const dx = e.clientX - lastMx;
   const dy = e.clientY - lastMy;
@@ -1228,45 +1585,99 @@ window.addEventListener("mousemove", (e) => {
     return;
   }
 
-  const sens = 0.42 / Math.sqrt(studioState.zoom);
-  studioState.lon0 = Math.round(wrapLon180(studioState.lon0 - dx * sens));
-  $("lon0Slider").value = studioState.lon0;
-  $("lon0Val").textContent = `${studioState.lon0}°`;
+  // Smooth continuous float updates (NO Math.round quantization stutter!)
+  const sens = 0.36 / Math.sqrt(studioState.zoom);
+  const dLon = -dx * sens;
+  studioState.lon0 = wrapLon180(studioState.lon0 + dLon);
+  studioState.vx = studioState.vx * 0.4 + dLon * 0.6;
+  $("lon0Slider").value = studioState.lon0.toFixed(1);
+  $("lon0Val").textContent = `${studioState.lon0.toFixed(1)}°`;
 
   const { item } = currentProjSpec();
   if (item.hasLat0) {
-    studioState.lat0 = Math.max(-90, Math.min(90, Math.round(studioState.lat0 + dy * sens)));
-    $("lat0Slider").value = studioState.lat0;
-    $("lat0Val").textContent = `${studioState.lat0}°`;
+    const dLat = dy * sens;
+    studioState.lat0 = Math.max(-89.5, Math.min(89.5, studioState.lat0 + dLat));
+    studioState.vy = studioState.vy * 0.4 + dLat * 0.6;
+    $("lat0Slider").value = studioState.lat0.toFixed(1);
+    $("lat0Val").textContent = `${studioState.lat0.toFixed(1)}°`;
   } else if (studioState.zoom > 1.08) {
     studioState.panY += dy;
   }
   scheduleStudioRender();
 });
 
-window.addEventListener("mouseup", () => { dragging = false; });
-
-function spinTick() {
-  if (studioState.autoSpin && activeTab === "studio") {
-    studioState.lon0 = studioState.lon0 >= 180 ? -179 : studioState.lon0 + 1;
-    $("lon0Slider").value = studioState.lon0;
-    $("lon0Val").textContent = `${studioState.lon0}°`;
-    renderStudio();
-  }
-  requestAnimationFrame(spinTick);
-}
-requestAnimationFrame(spinTick);
+window.addEventListener("mouseup", () => {
+  heroState.dragging = false;
+  dragging = false;
+});
 
 $("btnAutoSpin").addEventListener("click", () => {
   studioState.autoSpin = !studioState.autoSpin;
-  $("btnAutoSpin").textContent = studioState.autoSpin ? "⏸ 暂停旋转" : "▶ 自动旋转";
+  $("btnAutoSpin").textContent = studioState.autoSpin ? "⏸ 暂停" : "▶ 旋转";
 });
 
-// ==================== TAB 2: UNIVERSAL WORKBENCH ====================
-$("wbDstPreset").addEventListener("change", () => {
-  $("wbDstCustom").value = $("wbDstPreset").value;
-  runWbTransform();
-});
+// Unified 60FPS Physics & Animation Loop (Hero FlyTo + Inertia + Drift + Pulse + Studio Inertia)
+function animationTick(nowMs) {
+  if (activeTab === "globe") {
+    let dirty = heroNeedsFrame;
+    if (heroState.flyAnim) {
+      const a = heroState.flyAnim;
+      const t = Math.min(1, (nowMs - a.t0) / a.dur);
+      const e = easeInOutCubic(t);
+      heroState.lon0 = wrapLon180(a.sLon + a.dLon * e);
+      heroState.lat0 = Math.max(-89.5, Math.min(89.5, a.sLat + a.dLat * e));
+      heroState.zoom = a.sZoom + a.dZoom * e;
+      if (t >= 1) heroState.flyAnim = null;
+      dirty = true;
+    } else if (!heroState.dragging) {
+      if (Math.abs(heroState.vx) > 0.02 || Math.abs(heroState.vy) > 0.02) {
+        heroState.lon0 = wrapLon180(heroState.lon0 + heroState.vx);
+        heroState.lat0 = Math.max(-89.5, Math.min(89.5, heroState.lat0 + heroState.vy));
+        heroState.vx *= 0.91;
+        heroState.vy *= 0.91;
+        dirty = true;
+      } else if (heroState.autoSpin) {
+        heroState.lon0 = wrapLon180(heroState.lon0 + 0.14);
+        dirty = true;
+      }
+      if (Math.abs(heroState.targetZoom - heroState.zoom) > 0.002) {
+        heroState.zoom += (heroState.targetZoom - heroState.zoom) * 0.22;
+        dirty = true;
+      }
+    }
+    if (dirty || heroState.autoSpin) {
+      heroNeedsFrame = false;
+      renderHeroGlobe(nowMs);
+    }
+  } else if (activeTab === "studio") {
+    if (!dragging) {
+      if (Math.abs(studioState.vx) > 0.03 || Math.abs(studioState.vy) > 0.03) {
+        studioState.lon0 = wrapLon180(studioState.lon0 + studioState.vx);
+        $("lon0Slider").value = studioState.lon0.toFixed(1);
+        $("lon0Val").textContent = `${studioState.lon0.toFixed(1)}°`;
+        const { item } = currentProjSpec();
+        if (item.hasLat0) {
+          studioState.lat0 = Math.max(-89.5, Math.min(89.5, studioState.lat0 + studioState.vy));
+          $("lat0Slider").value = studioState.lat0.toFixed(1);
+          $("lat0Val").textContent = `${studioState.lat0.toFixed(1)}°`;
+        }
+        studioState.vx *= 0.87;
+        studioState.vy *= 0.87;
+        renderStudio();
+      } else if (studioState.autoSpin) {
+        studioState.lon0 = wrapLon180(studioState.lon0 + 0.6);
+        $("lon0Slider").value = studioState.lon0.toFixed(1);
+        $("lon0Val").textContent = `${studioState.lon0.toFixed(1)}°`;
+        renderStudio();
+      }
+    }
+  }
+  requestAnimationFrame(animationTick);
+}
+requestAnimationFrame(animationTick);
+
+// ==================== TAB 3: WORKBENCH (4 CLEAN SUB-PANES) ====================
+$("wbDstPreset").addEventListener("change", () => { $("wbDstCustom").value = $("wbDstPreset").value; runWbTransform(); });
 $("wbSrcPreset").addEventListener("change", runWbTransform);
 
 $("btnWbSwap").addEventListener("click", () => {
@@ -1282,8 +1693,7 @@ $("btnWbSwap").addEventListener("click", () => {
       nextY = dstIsGeo ? fwd.y.toFixed(6) : fwd.y.toFixed(3);
     }
   }
-  const found = Array.from($("wbSrcPreset").options).some((o) => o.value === oldDst);
-  if (!found) {
+  if (!Array.from($("wbSrcPreset").options).some((o) => o.value === oldDst)) {
     const opt = document.createElement("option");
     opt.value = oldDst;
     opt.textContent = oldDst.length > 28 ? `${oldDst.slice(0, 26)}…` : oldDst;
@@ -1314,10 +1724,8 @@ document.querySelectorAll(".wb-city").forEach((btn) => {
 });
 
 function resolveWbInputXY() {
-  const rawX = $("wbInX").value.trim();
-  const rawY = $("wbInY").value.trim();
-  const numX = Number(rawX);
-  const numY = Number(rawY);
+  const rawX = $("wbInX").value.trim(), rawY = $("wbInY").value.trim();
+  const numX = Number(rawX), numY = Number(rawY);
   if (Number.isFinite(numX) && Number.isFinite(numY) && rawX !== "" && rawY !== "") {
     const dms = parseRes(moonproj.parse_format_dms_json(rawX, rawY));
     return { x: numX, y: numY, lonDms: dms.ok ? dms.lon_dms : "", latDms: dms.ok ? dms.lat_dms : "" };
@@ -1328,63 +1736,40 @@ function resolveWbInputXY() {
 }
 
 function runWbTransform() {
-  const src = $("wbSrcPreset").value;
-  const dst = $("wbDstCustom").value.trim();
+  const src = $("wbSrcPreset").value, dst = $("wbDstCustom").value.trim();
   const coord = resolveWbInputXY();
-  if (!coord || coord.error) {
-    $("wbTransformOut").textContent = `❌ 输入坐标解析失败: ${coord ? coord.error : "invalid"}`;
-    return;
-  }
+  if (!coord || coord.error) { $("wbTransformOut").textContent = `❌ 输入坐标解析失败: ${coord ? coord.error : "invalid"}`; return; }
   const { x, y, lonDms, latDms } = coord;
   const res = parseRes(moonproj.transform_point_json(src, dst, x, y));
-  if (!res.ok) {
-    $("wbTransformOut").textContent = `❌ Error: ${res.error}`;
-    return;
-  }
+  if (!res.ok) { $("wbTransformOut").textContent = `❌ Error: ${res.error}`; return; }
   const srcIsGeo = src === "EPSG:4326" || src === "EPSG:4490" || src.includes("longlat");
   const dstIsGeo = dst === "EPSG:4326" || dst === "EPSG:4490" || dst.includes("longlat");
   const dstDms = dstIsGeo ? parseRes(moonproj.parse_format_dms_json(String(res.x), String(res.y))) : null;
-  const errX = Math.abs(res.back_x - x);
-  const errY = Math.abs(res.back_y - y);
-  let out = "";
-  if (srcIsGeo && lonDms) {
-    out += `Input    (${src}): ${x.toFixed(6)}°, ${y.toFixed(6)}°  [${lonDms}, ${latDms}]\n`;
-  }
+  let out = srcIsGeo && lonDms ? `Input    (${src}): ${x.toFixed(6)}°, ${y.toFixed(6)}°  [${lonDms}, ${latDms}]\n` : "";
   out += `Forward  (${dst}):\n  X = ${res.x.toFixed(6)}   Y = ${res.y.toFixed(6)}`;
-  if (dstDms && dstDms.ok) {
-    out += `\n  DMS = ${dstDms.lon_dms}, ${dstDms.lat_dms}`;
-  }
-  out += `\nInverse Round-Trip (${src}):\n  back_X = ${res.back_x.toFixed(10)} (Δ=${errX.toExponential(2)}) | back_Y = ${res.back_y.toFixed(10)} (Δ=${errY.toExponential(2)})`;
+  if (dstDms && dstDms.ok) out += `\n  DMS = ${dstDms.lon_dms}, ${dstDms.lat_dms}`;
+  out += `\nInverse Round-Trip (${src}):\n  back_X = ${res.back_x.toFixed(10)} (Δ=${Math.abs(res.back_x - x).toExponential(2)}) | back_Y = ${res.back_y.toFixed(10)} (Δ=${Math.abs(res.back_y - y).toExponential(2)})`;
   $("wbTransformOut").textContent = out;
 }
 $("btnWbTransform").addEventListener("click", runWbTransform);
 
-// 448 EPSG Live Search & Recommendations
 function renderEpsgItems(items) {
   if (!items || items.length === 0) {
     $("epsgSearchResults").innerHTML = `<div style="padding:10px;color:var(--muted);font-size:12px;">未找到匹配的 EPSG 坐标系</div>`;
     return;
   }
-  $("epsgSearchResults").innerHTML = items
-    .map(
-      (e) => `
-      <div class="epsg-item" data-code="EPSG:${e.code}">
-        <span class="epsg-code">EPSG:${e.code}</span>
-        <span class="epsg-meta" title="${e.name} — ${e.region}">${e.name}<span class="epsg-region">· ${e.region}</span></span>
-        <button class="btn-xs epsg-apply-dst" data-code="EPSG:${e.code}">设为目标</button>
-      </div>`
-    )
-    .join("");
-
+  $("epsgSearchResults").innerHTML = items.map((e) => `
+    <div class="epsg-item" data-code="EPSG:${e.code}">
+      <span class="epsg-code">EPSG:${e.code}</span>
+      <span class="epsg-meta" title="${e.name} — ${e.region}">${e.name}<span class="epsg-region">· ${e.region}</span></span>
+      <button class="btn-xs epsg-apply-dst" data-code="EPSG:${e.code}">设为目标</button>
+    </div>`).join("");
   $("epsgSearchResults").querySelectorAll(".epsg-item").forEach((row) => {
     row.addEventListener("click", (ev) => {
       const code = row.dataset.code;
       $("crsSpecInput").value = code;
       runCrsConvert();
-      if (ev.target.classList.contains("epsg-apply-dst")) {
-        $("wbDstCustom").value = code;
-        runWbTransform();
-      }
+      if (ev.target.classList.contains("epsg-apply-dst")) { $("wbDstCustom").value = code; runWbTransform(); }
     });
   });
 }
@@ -1397,9 +1782,7 @@ function refreshEpsgList(lon = 116.3974, lat = 39.9093) {
     const top = parseRes(moonproj.search_epsg_json("", 14));
     const merged = [], seen = new Set();
     for (const list of [rec.results || [], top.results || []]) {
-      for (const item of list) {
-        if (!seen.has(item.code)) { seen.add(item.code); merged.push(item); }
-      }
+      for (const item of list) if (!seen.has(item.code)) { seen.add(item.code); merged.push(item); }
     }
     renderEpsgItems(merged.slice(0, 16));
   } else {
@@ -1411,24 +1794,14 @@ function refreshEpsgList(lon = 116.3974, lat = 39.9093) {
 $("epsgSearchInput").addEventListener("input", () => refreshEpsgList(studioState.probeLon, studioState.probeLat));
 
 function runCrsConvert() {
-  const spec = $("crsSpecInput").value.trim();
-  const res = parseRes(moonproj.convert_crs_json(spec, ""));
-  if (!res.ok) {
-    $("outWkt1").textContent = `❌ ${res.error}`;
-    $("outWkt2").textContent = "";
-    $("outProjJson").textContent = "";
-    return;
-  }
-  $("outWkt1").textContent = res.wkt1;
-  $("outWkt2").textContent = res.wkt2;
-  $("outProjJson").textContent = res.projjson;
+  const res = parseRes(moonproj.convert_crs_json($("crsSpecInput").value.trim(), ""));
+  if (!res.ok) { $("outWkt1").textContent = `❌ ${res.error}`; $("outWkt2").textContent = ""; $("outProjJson").textContent = ""; return; }
+  $("outWkt1").textContent = res.wkt1; $("outWkt2").textContent = res.wkt2; $("outProjJson").textContent = res.projjson;
 }
 $("btnConvertCrs").addEventListener("click", runCrsConvert);
 
 function runGridEncode() {
-  const lon = Number($("gridLon").value);
-  const lat = Number($("gridLat").value);
-  const zoom = Number($("gridZoom").value);
+  const lon = Number($("gridLon").value), lat = Number($("gridLat").value), zoom = Number($("gridZoom").value);
   const res = parseRes(moonproj.grid_encode_all_json(lon, lat, zoom));
   if (!res.ok) { $("gridEncodeOut").textContent = `❌ ${res.error}`; return; }
   const dms = parseRes(moonproj.parse_format_dms_json(String(lon), String(lat)));
@@ -1445,18 +1818,14 @@ function runGridEncode() {
   const order = [nb[7], nb[0], nb[1], nb[6], res.geohash, nb[2], nb[5], nb[4], nb[3]];
   const labels = ["NW ↖", "N ↑", "NE ↗", "W ←", "CENTER", "E →", "SW ↙", "S ↓", "SE ↘"];
   $("geohashGrid").innerHTML = order
-    .map((h, i) => `<div class="neighbor-cell${i === 4 ? " center" : ""}" data-gh="${h}" title="点击跳转到 Geohash ${h} 中心">${labels[i]}<br>${h}</div>`)
-    .join("");
-
+    .map((h, i) => `<div class="neighbor-cell${i === 4 ? " center" : ""}" data-gh="${h}">${labels[i]}<br>${h}</div>`).join("");
   $("geohashGrid").querySelectorAll(".neighbor-cell").forEach((cell) => {
     cell.addEventListener("click", () => {
       const gh = cell.dataset.gh;
       const dec = parseRes(moonproj.grid_decode_json("geohash", gh));
       if (dec.ok) {
-        $("gridLon").value = dec.lon.toFixed(6);
-        $("gridLat").value = dec.lat.toFixed(6);
-        $("gridDecodeKind").value = "geohash";
-        $("gridDecodeCode").value = gh;
+        $("gridLon").value = dec.lon.toFixed(6); $("gridLat").value = dec.lat.toFixed(6);
+        $("gridDecodeKind").value = "geohash"; $("gridDecodeCode").value = gh;
         $("gridDecodeOut").textContent = `→ 已跳转至 ${gh} (${dec.lon.toFixed(5)}°, ${dec.lat.toFixed(5)}°)`;
         runGridEncode();
       }
@@ -1466,19 +1835,12 @@ function runGridEncode() {
 $("btnGridEncode").addEventListener("click", runGridEncode);
 
 $("btnGridDecode").addEventListener("click", () => {
-  const kind = $("gridDecodeKind").value;
-  const code = $("gridDecodeCode").value.trim();
-  const res = parseRes(moonproj.grid_decode_json(kind, code));
-  $("gridDecodeOut").textContent = res.ok
-    ? `→ WGS84 (${res.lon.toFixed(6)}°, ${res.lat.toFixed(6)}°)`
-    : `❌ ${res.error}`;
+  const res = parseRes(moonproj.grid_decode_json($("gridDecodeKind").value, $("gridDecodeCode").value.trim()));
+  $("gridDecodeOut").textContent = res.ok ? `→ WGS84 (${res.lon.toFixed(6)}°, ${res.lat.toFixed(6)}°)` : `❌ ${res.error}`;
 });
 
 function runChinaTransform() {
-  const mode = $("chinaMode").value;
-  const lon = Number($("chinaLon").value);
-  const lat = Number($("chinaLat").value);
-  const res = parseRes(moonproj.china_transform_json(mode, lon, lat));
+  const res = parseRes(moonproj.china_transform_json($("chinaMode").value, Number($("chinaLon").value), Number($("chinaLat").value)));
   if (!res.ok) { $("chinaOut").textContent = `❌ ${res.error}`; return; }
   $("chinaOut").textContent =
     `输出坐标 : (${res.lon.toFixed(7)}, ${res.lat.toFixed(7)})\n` +
@@ -1488,59 +1850,37 @@ $("btnChinaRun").addEventListener("click", runChinaTransform);
 $("chinaMode").addEventListener("change", runChinaTransform);
 
 function runTopocentric() {
-  const res = parseRes(
-    moonproj.topocentric_json(
-      Number($("obsLon").value), Number($("obsLat").value), Number($("obsH").value),
-      Number($("tgtLon").value), Number($("tgtLat").value), Number($("tgtH").value),
-    )
-  );
+  const res = parseRes(moonproj.topocentric_json(
+    Number($("obsLon").value), Number($("obsLat").value), Number($("obsH").value),
+    Number($("tgtLon").value), Number($("tgtLat").value), Number($("tgtH").value),
+  ));
   $("topoOut").textContent =
     `ENU (东北天) : E=${res.east.toFixed(2)} m, N=${res.north.toFixed(2)} m, U=${res.up.toFixed(2)} m\n` +
     `NED (飞控)   : N=${res.north.toFixed(2)} m, E=${res.east.toFixed(2)} m, D=${res.down.toFixed(2)} m\n` +
     `AER (雷达)   : 方位角=${res.azimuth_deg.toFixed(3)}°, 俯仰角=${res.elevation_deg.toFixed(3)}°, 斜距=${(res.range_m / 1000).toFixed(3)} km\n` +
-    `地平线可视性 : ${res.above_horizon ? "✅ 地平线以上（电磁波/光学直视通畅）" : "⛔ 地平线以下（受地球椭球曲率遮挡）"}`;
+    `地平线可视性 : ${res.above_horizon ? "✅ 地平线以上（直视通畅）" : "⛔ 地平线以下（受地球曲率遮挡）"}`;
 }
 $("btnTopoCalc").addEventListener("click", runTopocentric);
-
 document.querySelectorAll(".topo-preset").forEach((btn) => {
   btn.addEventListener("click", () => {
     const p = btn.dataset.preset;
-    if (p === "drone") {
-      $("obsLon").value = 116.3974; $("obsLat").value = 39.9093; $("obsH").value = 50;
-      $("tgtLon").value = 116.4091; $("tgtLat").value = 39.9201; $("tgtH").value = 350;
-    } else if (p === "leo") {
-      $("obsLon").value = 116.3974; $("obsLat").value = 39.9093; $("obsH").value = 50;
-      $("tgtLon").value = 118.0; $("tgtLat").value = 41.0; $("tgtH").value = 550000;
-    } else {
-      $("obsLon").value = 116.3974; $("obsLat").value = 39.9093; $("obsH").value = 50;
-      $("tgtLon").value = 121.4737; $("tgtLat").value = 31.2304; $("tgtH").value = 10;
-    }
+    if (p === "drone") { $("obsLon").value = 116.3974; $("obsLat").value = 39.9093; $("obsH").value = 50; $("tgtLon").value = 116.4091; $("tgtLat").value = 39.9201; $("tgtH").value = 350; }
+    else if (p === "leo") { $("obsLon").value = 116.3974; $("obsLat").value = 39.9093; $("obsH").value = 50; $("tgtLon").value = 118.0; $("tgtLat").value = 41.0; $("tgtH").value = 550000; }
+    else { $("obsLon").value = 116.3974; $("obsLat").value = 39.9093; $("obsH").value = 50; $("tgtLon").value = 121.4737; $("tgtLat").value = 31.2304; $("tgtH").value = 10; }
     runTopocentric();
   });
 });
 
 function runPipeline(inv) {
-  const res = parseRes(
-    moonproj.run_pipeline_json(
-      $("pipeSpec").value.trim(),
-      Number($("pipeX").value),
-      Number($("pipeY").value),
-      Number($("pipeZ").value),
-      inv,
-    )
-  );
-  if (!res.ok) { $("pipeOut").textContent = `❌ ${res.error}`; return; }
-  $("pipeOut").textContent = `${inv ? "Inverse" : "Forward"} Output:\n  X = ${res.x.toFixed(6)}   Y = ${res.y.toFixed(6)}   Z = ${res.z.toFixed(6)}`;
+  const res = parseRes(moonproj.run_pipeline_json($("pipeSpec").value.trim(), Number($("pipeX").value), Number($("pipeY").value), Number($("pipeZ").value), inv));
+  $("pipeOut").textContent = res.ok ? `${inv ? "Inverse" : "Forward"} Output:\n  X = ${res.x.toFixed(6)}   Y = ${res.y.toFixed(6)}   Z = ${res.z.toFixed(6)}` : `❌ ${res.error}`;
 }
 $("btnPipeFwd").addEventListener("click", () => runPipeline(false));
 $("btnPipeInv").addEventListener("click", () => runPipeline(true));
 
-// Card 5: Batch CSV Converter & China Offset Corrector
-const BATCH_SAMPLE = MAJOR_CITIES.slice(0, 10)
-  .map((c) => `${c.name},${c.lon},${c.lat}`)
-  .join("\n");
+// Batch CSV Converter
+const BATCH_SAMPLE = MAJOR_CITIES.slice(0, 10).map((c) => `${c.name},${c.lon},${c.lat}`).join("\n");
 $("batchInput").value = BATCH_SAMPLE;
-
 let lastBatchRows = [];
 
 function updateBatchFields() {
@@ -1561,33 +1901,21 @@ function runBatchConvert() {
     const parts = lines[i].split(/[,\t;\s]+/).filter(Boolean);
     if (parts.length < 2) continue;
     let name, xStr, yStr;
-    if (parts.length >= 3 && !Number.isFinite(Number(parts[0]))) {
-      name = parts[0]; xStr = parts[1]; yStr = parts[2];
-    } else {
-      name = `P${i + 1}`; xStr = parts[0]; yStr = parts[1];
-    }
+    if (parts.length >= 3 && !Number.isFinite(Number(parts[0]))) { name = parts[0]; xStr = parts[1]; yStr = parts[2]; }
+    else { name = `P${i + 1}`; xStr = parts[0]; yStr = parts[1]; }
     const x = Number(xStr), y = Number(yStr);
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
     rows.push({ name, x, y });
   }
-  if (rows.length === 0) {
-    $("batchOutput").value = "";
-    $("batchStatus").textContent = "未解析到有效数值行";
-    lastBatchRows = [];
-    return;
-  }
+  if (rows.length === 0) { $("batchOutput").value = ""; $("batchStatus").textContent = "未解析到有效数值行"; lastBatchRows = []; return; }
 
   const outLines = [];
   lastBatchRows = [];
   if (mode === "crs") {
-    const src = $("batchSrcCrs").value.trim();
-    const dst = $("batchDstCrs").value.trim();
-    const flatIn = rows.flatMap((r) => [r.x, r.y]);
-    const flatOut = moonproj.transform_flat_coords(src, dst, flatIn);
+    const flatOut = moonproj.transform_flat_coords($("batchSrcCrs").value.trim(), $("batchDstCrs").value.trim(), rows.flatMap((r) => [r.x, r.y]));
     outLines.push("name,out_x,out_y");
     for (let i = 0; i < rows.length; i++) {
-      const ox = flatOut[i * 2], oy = flatOut[i * 2 + 1];
-      const ok = Number.isFinite(ox) && Number.isFinite(oy);
+      const ox = flatOut[i * 2], oy = flatOut[i * 2 + 1], ok = Number.isFinite(ox) && Number.isFinite(oy);
       outLines.push(`${rows[i].name},${ok ? ox.toFixed(6) : "OUT_OF_DOMAIN"},${ok ? oy.toFixed(6) : "OUT_OF_DOMAIN"}`);
       if (ok) lastBatchRows.push({ name: rows[i].name, x: ox, y: oy });
     }
@@ -1601,22 +1929,16 @@ function runBatchConvert() {
       }
     }
   }
-  const dt = performance.now() - t0;
   $("batchOutput").value = outLines.join("\n");
-  $("batchStatus").textContent = `已转换 ${lastBatchRows.length}/${rows.length} 点 · ${dt.toFixed(2)} ms`;
+  $("batchStatus").textContent = `已转换 ${lastBatchRows.length}/${rows.length} 点 · ${(performance.now() - t0).toFixed(2)} ms`;
 }
-
 $("btnBatchSample").addEventListener("click", () => { $("batchInput").value = BATCH_SAMPLE; runBatchConvert(); });
 $("btnBatchRun").addEventListener("click", runBatchConvert);
-
 $("btnBatchDownloadCsv").addEventListener("click", () => {
-  const blob = new Blob([$("batchOutput").value], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "moonproj-batch.csv";
-  a.click();
+  a.href = URL.createObjectURL(new Blob([$("batchOutput").value], { type: "text/csv;charset=utf-8" }));
+  a.download = "moonproj-batch.csv"; a.click();
 });
-
 $("btnBatchDownloadGj").addEventListener("click", () => {
   const fc = {
     type: "FeatureCollection",
@@ -1626,65 +1948,37 @@ $("btnBatchDownloadGj").addEventListener("click", () => {
       geometry: { type: "Point", coordinates: [r.x, r.y] },
     })),
   };
-  const blob = new Blob([JSON.stringify(fc, null, 2)], { type: "application/geo+json" });
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "moonproj-batch.geojson";
-  a.click();
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(fc, null, 2)], { type: "application/geo+json" }));
+  a.download = "moonproj-batch.geojson"; a.click();
 });
 
-// ==================== TAB 3: GEODESIC ROUTES & GEOJSON ====================
+// ==================== TAB 2: ROUTES & GEOJSON ====================
 const ROUTE_PRESETS = {
   "bj-ny": { idxA: 0, idxB: 17 },
   "bj-lon": { idxA: 0, idxB: 12 },
   "sh-la": { a: [121.4737, 31.2304, "上海"], b: [-118.2437, 34.0522, "洛杉矶"] },
   "syd-scl": { a: [151.2093, -33.8688, "悉尼"], b: [-70.6693, -33.4489, "圣地亚哥"] },
 };
-
-function populateRouteCitySelects() {
-  for (const sel of [$("routeCityA"), $("routeCityB")]) {
-    MAJOR_CITIES.forEach((c, idx) => {
-      const opt = document.createElement("option");
-      opt.value = String(idx);
-      opt.textContent = `${c.name} (${c.en})`;
-      sel.appendChild(opt);
-    });
-    const customOpt = document.createElement("option");
-    customOpt.value = "custom";
-    customOpt.textContent = "📍 自定义选点";
-    sel.appendChild(customOpt);
-  }
-  $("routeCityA").value = "0";
-  $("routeCityB").value = "17";
+for (const sel of [$("routeCityA"), $("routeCityB")]) {
+  MAJOR_CITIES.forEach((c, idx) => { const opt = document.createElement("option"); opt.value = String(idx); opt.textContent = `${c.name} (${c.en})`; sel.appendChild(opt); });
+  const customOpt = document.createElement("option"); customOpt.value = "custom"; customOpt.textContent = "📍 自定义选点"; sel.appendChild(customOpt);
 }
-populateRouteCitySelects();
+$("routeCityA").value = "0"; $("routeCityB").value = "17";
 
 let routeLabelA = "北京", routeLabelB = "纽约", routeNextClickTarget = "A", lastRouteViewport = null;
-
 $("routeCityA").addEventListener("change", () => {
-  const v = $("routeCityA").value;
-  if (v !== "custom") {
-    const c = MAJOR_CITIES[Number(v)];
-    $("routeLonA").value = c.lon; $("routeLatA").value = c.lat; routeLabelA = c.name;
-    renderRoute();
-  }
+  if ($("routeCityA").value !== "custom") { const c = MAJOR_CITIES[Number($("routeCityA").value)]; $("routeLonA").value = c.lon; $("routeLatA").value = c.lat; routeLabelA = c.name; renderRoute(); }
 });
 $("routeCityB").addEventListener("change", () => {
-  const v = $("routeCityB").value;
-  if (v !== "custom") {
-    const c = MAJOR_CITIES[Number(v)];
-    $("routeLonB").value = c.lon; $("routeLatB").value = c.lat; routeLabelB = c.name;
-    renderRoute();
-  }
+  if ($("routeCityB").value !== "custom") { const c = MAJOR_CITIES[Number($("routeCityB").value)]; $("routeLonB").value = c.lon; $("routeLatB").value = c.lat; routeLabelB = c.name; renderRoute(); }
 });
 for (const [id, side] of [["routeLonA", "A"], ["routeLatA", "A"], ["routeLonB", "B"], ["routeLatB", "B"]]) {
   $(id).addEventListener("input", () => {
-    if (side === "A") { $("routeCityA").value = "custom"; routeLabelA = "起点 A"; }
-    else { $("routeCityB").value = "custom"; routeLabelB = "终点 B"; }
+    if (side === "A") { $("routeCityA").value = "custom"; routeLabelA = "起点 A"; } else { $("routeCityB").value = "custom"; routeLabelB = "终点 B"; }
     renderRoute();
   });
 }
-
 $("btnRouteSwap").addEventListener("click", () => {
   const [cA, loA, laA, lA] = [$("routeCityA").value, $("routeLonA").value, $("routeLatA").value, routeLabelA];
   $("routeCityA").value = $("routeCityB").value; $("routeLonA").value = $("routeLonB").value; $("routeLatA").value = $("routeLatB").value; routeLabelA = routeLabelB;
@@ -1693,8 +1987,7 @@ $("btnRouteSwap").addEventListener("click", () => {
 });
 
 function splitAntimeridian(pts) {
-  const segs = [];
-  let cur = [];
+  const segs = []; let cur = [];
   for (let i = 0; i < pts.length; i++) {
     if (cur.length > 0 && Math.abs(pts[i][0] - pts[i - 1][0]) > 180) { segs.push(cur); cur = []; }
     cur.push(pts[i]);
@@ -1707,7 +2000,6 @@ function renderRoute() {
   const lonA = Number($("routeLonA").value), latA = Number($("routeLatA").value);
   const lonB = Number($("routeLonB").value), latB = Number($("routeLatB").value);
   if (![lonA, latA, lonB, latB].every(Number.isFinite)) return;
-
   const routeRes = parseRes(moonproj.geodesic_route_json(lonA, latA, lonB, latB, 80));
   if (!routeRes.ok) return;
 
@@ -1718,43 +2010,26 @@ function renderRoute() {
   $("rAzi").textContent = `${routeRes.geodesic_azi1.toFixed(1)}° / ${routeRes.rhumb_azi.toFixed(1)}°`;
 
   const projMode = $("routeMapProj").value;
-  const midIdx = Math.floor(routeRes.geodesic_path.length / 2);
-  const midPt = routeRes.geodesic_path[midIdx] || [0, 30];
-
+  const midPt = routeRes.geodesic_path[Math.floor(routeRes.geodesic_path.length / 2)] || [0, 30];
   let mapSpec, routeProjId, routeLon0 = 0, routeLat0 = 0;
-  if (projMode === "laea_north") {
-    routeProjId = "laea"; routeLon0 = 0; routeLat0 = 90;
-    mapSpec = "+proj=laea +lat_0=90 +lon_0=0 +datum=WGS84 +units=m";
-  } else if (projMode === "gnom_mid") {
-    routeProjId = "gnom"; routeLon0 = Math.round(midPt[0]); routeLat0 = Math.round(midPt[1]);
-    mapSpec = `+proj=gnom +lat_0=${routeLat0} +lon_0=${routeLon0} +datum=WGS84 +units=m`;
-  } else if (projMode === "eqearth") {
-    routeProjId = "eqearth";
-    mapSpec = "+proj=eqearth +lon_0=0 +datum=WGS84 +units=m";
-  } else {
-    routeProjId = "webmerc";
-    mapSpec = "+proj=merc +a=6378137 +b=6378137 +nadgrids=@null +units=m";
-  }
+  if (projMode === "laea_north") { routeProjId = "laea"; routeLat0 = 90; mapSpec = "+proj=laea +lat_0=90 +lon_0=0 +datum=WGS84 +units=m"; }
+  else if (projMode === "gnom_mid") { routeProjId = "gnom"; routeLon0 = Math.round(midPt[0]); routeLat0 = Math.round(midPt[1]); mapSpec = `+proj=gnom +lat_0=${routeLat0} +lon_0=${routeLon0} +datum=WGS84 +units=m`; }
+  else if (projMode === "eqearth") { routeProjId = "eqearth"; mapSpec = "+proj=eqearth +lon_0=0 +datum=WGS84 +units=m"; }
+  else { routeProjId = "webmerc"; mapSpec = "+proj=merc +a=6378137 +b=6378137 +nadgrids=@null +units=m"; }
 
   const canvas = $("routeCanvas");
   const { ctx, w, h } = setupCanvas(canvas, 400);
   const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, 20, w * 0.5, h * 0.5, w * 0.65);
-  bg.addColorStop(0, "#0f2342");
-  bg.addColorStop(1, "#050b16");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
+  bg.addColorStop(0, "#0f2342"); bg.addColorStop(1, "#050b16");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
 
-  const routePolys = preparePolygonsForProjection("countries", routeProjId, routeLon0, routeLat0);
-  const countryFlat = projectPolysFlat(mapSpec, routePolys);
+  const countryFlat = projectPolysFlat(mapSpec, preparePolygonsForProjection("countries", routeProjId, routeLon0, routeLat0, 1));
   const gratFlat = projectPreFlat(mapSpec, GRAT_REG_FLAT);
-  const isAzimuthal = routeProjId === "laea" || routeProjId === "gnom";
-  const geoFlat = projectPolysFlat(mapSpec, isAzimuthal ? [routeRes.geodesic_path] : splitAntimeridian(routeRes.geodesic_path));
-  const rhumbFlat = projectPolysFlat(mapSpec, isAzimuthal ? [routeRes.rhumb_path] : splitAntimeridian(routeRes.rhumb_path));
+  const isAz = routeProjId === "laea" || routeProjId === "gnom";
+  const geoFlat = projectPolysFlat(mapSpec, isAz ? [routeRes.geodesic_path] : splitAntimeridian(routeRes.geodesic_path));
+  const rhumbFlat = projectPolysFlat(mapSpec, isAz ? [routeRes.rhumb_path] : splitAntimeridian(routeRes.rhumb_path));
 
-  const bounds =
-    routeProjId === "webmerc" ? [-2.01e7, -1.7e7, 2.01e7, 2.02e7] :
-    routeProjId === "gnom" ? [-1.35e7, -9.2e6, 1.35e7, 9.2e6] :
-    computeBoundsFlat([countryFlat, gratFlat, geoFlat, rhumbFlat]);
+  const bounds = getAnalyticalBounds({ id: routeProjId }, mapSpec, routeLon0, 1, moonproj.project_flat_coords);
   const [minX, minY, maxX, maxY] = bounds;
   const padX = 20, padTop = 44, padBottom = 18;
   const scale = Math.min((w - padX * 2) / (maxX - minX), (h - padTop - padBottom) / (maxY - minY));
@@ -1765,42 +2040,23 @@ function renderRoute() {
   lastRouteViewport = { toScreen, fromScreen, spec: mapSpec };
   const maxJump = (maxX - minX) * scale * 0.38;
 
-  if (!isAzimuthal) {
-    const outlineFlat = projectPolysFlat(mapSpec, buildOceanOutline(0, routeProjId === "webmerc" ? 84.5 : 89.5));
-    drawFlatPolygons(ctx, outlineFlat, toScreen, "rgba(56,189,248,0.45)", "rgba(10, 28, 54, 0.85)", 1.3, w * 2);
+  if (!isAz) {
+    drawFlatPolygons(ctx, projectPolysFlat(mapSpec, buildOceanOutline(0, routeProjId === "webmerc" ? 84.5 : 89.5)), toScreen, "rgba(56,189,248,0.45)", "rgba(10, 28, 54, 0.85)", 1.3, w * 2);
   }
-
   drawFlatLines(ctx, gratFlat, toScreen, "rgba(148,163,184, 0.14)", 0.8, maxJump);
-  drawFlatPolygons(ctx, countryFlat, toScreen, "rgba(165,208,245,0.45)", "rgba(42,82,122,0.85)", 0.8, maxJump);
+  drawFlatPolygons(ctx, countryFlat, toScreen, "rgba(165,208,245,0.42)", "rgba(42,82,122,0.85)", 0.75, maxJump);
 
-  ctx.save();
-  ctx.setLineDash([7, 5]);
-  drawFlatLines(ctx, rhumbFlat, toScreen, "#f59e0b", 2.5, maxJump);
-  ctx.restore();
-
-  ctx.save();
-  ctx.shadowColor = "rgba(56,189,248,0.65)";
-  ctx.shadowBlur = 8;
-  drawFlatLines(ctx, geoFlat, toScreen, "#38bdf8", 3.0, maxJump);
-  ctx.restore();
+  ctx.save(); ctx.setLineDash([7, 5]); drawFlatLines(ctx, rhumbFlat, toScreen, "#f59e0b", 2.5, maxJump); ctx.restore();
+  ctx.save(); ctx.shadowColor = "rgba(56,189,248,0.65)"; ctx.shadowBlur = 8; drawFlatLines(ctx, geoFlat, toScreen, "#38bdf8", 3.0, maxJump); ctx.restore();
 
   for (const [lon, lat, lbl] of [[lonA, latA, routeLabelA], [lonB, latB, routeLabelB]]) {
     const p = moonproj.project_flat_coords(mapSpec, [lon, lat]);
     if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue;
     const [sx, sy] = toScreen(p[0], p[1]);
-    ctx.beginPath();
-    ctx.arc(sx, sy, 5.2, 0, Math.PI * 2);
-    ctx.fillStyle = "#34d399";
-    ctx.fill();
-    ctx.strokeStyle = "#050b16";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.font = "bold 12px sans-serif";
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(5,10,20,0.9)";
-    ctx.strokeText(lbl, sx + 8, sy + 4);
-    ctx.fillStyle = "#fff";
-    ctx.fillText(lbl, sx + 8, sy + 4);
+    ctx.beginPath(); ctx.arc(sx, sy, 5.2, 0, Math.PI * 2); ctx.fillStyle = "#34d399"; ctx.fill();
+    ctx.strokeStyle = "#050b16"; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.font = "bold 12px sans-serif"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(5,10,20,0.9)"; ctx.strokeText(lbl, sx + 8, sy + 4);
+    ctx.fillStyle = "#fff"; ctx.fillText(lbl, sx + 8, sy + 4);
   }
 
   const prog = Number($("routeProgSlider").value);
@@ -1808,40 +2064,28 @@ function renderRoute() {
   const gPath = routeRes.geodesic_path, rPath = routeRes.rhumb_path;
   const idx = Math.min(gPath.length - 1, Math.max(0, Math.round((prog / 100) * (gPath.length - 1))));
   const gWp = gPath[idx], rWp = rPath[Math.min(rPath.length - 1, idx)];
-
   if (gWp && rWp) {
-    const nextIdx = Math.min(gPath.length - 1, idx + 1);
-    const prevIdx = Math.max(0, idx - 1);
-    const segInv = parseRes(moonproj.geodesic_route_json(gPath[prevIdx][0], gPath[prevIdx][1], gPath[nextIdx][0], gPath[nextIdx][1], 2));
-    const instAzi = segInv.ok ? segInv.geodesic_azi1 : routeRes.geodesic_azi1;
+    const segInv = parseRes(moonproj.geodesic_route_json(gPath[Math.max(0, idx - 1)][0], gPath[Math.max(0, idx - 1)][1], gPath[Math.min(gPath.length - 1, idx + 1)][0], gPath[Math.min(gPath.length - 1, idx + 1)][1], 2));
     $("routeWaypointInfo").textContent =
-      `测地航点 (${gWp[0].toFixed(2)}°, ${gWp[1].toFixed(2)}°) 瞬时航向 ${instAzi.toFixed(1)}°  |  ` +
+      `测地航点 (${gWp[0].toFixed(2)}°, ${gWp[1].toFixed(2)}°) 瞬时航向 ${(segInv.ok ? segInv.geodesic_azi1 : routeRes.geodesic_azi1).toFixed(1)}°  |  ` +
       `恒向航点 (${rWp[0].toFixed(2)}°, ${rWp[1].toFixed(2)}°) 恒定航向 ${routeRes.rhumb_azi.toFixed(1)}°`;
-
     for (const [wp, color] of [[rWp, "#f59e0b"], [gWp, "#38bdf8"]]) {
       const p = moonproj.project_flat_coords(mapSpec, [wp[0], wp[1]]);
       if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue;
       const [sx, sy] = toScreen(p[0], p[1]);
-      ctx.beginPath();
-      ctx.arc(sx, sy, 6.2, 0, Math.PI * 2);
-      ctx.fillStyle = color;
-      ctx.fill();
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(sx, sy, 6.2, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke();
     }
   }
 }
 
 $("routeProgSlider").addEventListener("input", renderRoute);
 $("routeMapProj").addEventListener("change", renderRoute);
-
 document.querySelectorAll(".route-preset").forEach((btn) => {
   btn.addEventListener("click", () => {
     const p = ROUTE_PRESETS[btn.dataset.r];
     if (p.idxA !== undefined) {
-      $("routeCityA").value = String(p.idxA);
-      $("routeCityB").value = String(p.idxB);
+      $("routeCityA").value = String(p.idxA); $("routeCityB").value = String(p.idxB);
       const ca = MAJOR_CITIES[p.idxA], cb = MAJOR_CITIES[p.idxB];
       $("routeLonA").value = ca.lon; $("routeLatA").value = ca.lat; routeLabelA = ca.name;
       $("routeLonB").value = cb.lon; $("routeLatB").value = cb.lat; routeLabelB = cb.name;
@@ -1861,34 +2105,21 @@ $("routeCanvas").addEventListener("click", (e) => {
   if (!geo) return;
   const hit = findCountryAtLonLat(geo.lon, geo.lat);
   if (routeNextClickTarget === "A") {
-    $("routeCityA").value = "custom";
-    $("routeLonA").value = geo.lon.toFixed(4);
-    $("routeLatA").value = geo.lat.toFixed(4);
-    routeLabelA = hit ? `${hit.zh} A` : "起点 A";
-    routeNextClickTarget = "B";
+    $("routeCityA").value = "custom"; $("routeLonA").value = geo.lon.toFixed(4); $("routeLatA").value = geo.lat.toFixed(4);
+    routeLabelA = hit ? `${hit.zh} A` : "起点 A"; routeNextClickTarget = "B";
     $("routeClickHint").textContent = "🖱️ 已设起点 A · 下次点击地图设 [终点 B]";
   } else {
-    $("routeCityB").value = "custom";
-    $("routeLonB").value = geo.lon.toFixed(4);
-    $("routeLatB").value = geo.lat.toFixed(4);
-    routeLabelB = hit ? `${hit.zh} B` : "终点 B";
-    routeNextClickTarget = "A";
+    $("routeCityB").value = "custom"; $("routeLonB").value = geo.lon.toFixed(4); $("routeLatB").value = geo.lat.toFixed(4);
+    routeLabelB = hit ? `${hit.zh} B` : "终点 B"; routeNextClickTarget = "A";
     $("routeClickHint").textContent = "🖱️ 已设终点 B · 下次点击地图设 [起点 A]";
   }
   renderRoute();
 });
 
-// GeoJSON Reprojector + Area Distortion Auditor
+// GeoJSON Reprojector
 $("gjInput").value = SAMPLE_GEOJSONS.china_border;
-document.querySelectorAll(".gj-sample").forEach((btn) => {
-  btn.addEventListener("click", () => { $("gjInput").value = SAMPLE_GEOJSONS[btn.dataset.s]; runGeoJson(); });
-});
-
-$("gjDenseSlider").addEventListener("input", () => {
-  const v = Number($("gjDenseSlider").value);
-  $("gjDenseVal").textContent = v === 0 ? "关闭" : `${v.toFixed(1)}°`;
-  runGeoJson();
-});
+document.querySelectorAll(".gj-sample").forEach((btn) => { btn.addEventListener("click", () => { $("gjInput").value = SAMPLE_GEOJSONS[btn.dataset.s]; runGeoJson(); }); });
+$("gjDenseSlider").addEventListener("input", () => { const v = Number($("gjDenseSlider").value); $("gjDenseVal").textContent = v === 0 ? "关闭" : `${v.toFixed(1)}°`; runGeoJson(); });
 $("gjDstCrs").addEventListener("change", runGeoJson);
 
 function extractGeoJsonDrawables(obj, polygons, openLines, points) {
@@ -1905,11 +2136,7 @@ function extractGeoJsonDrawables(obj, polygons, openLines, points) {
 }
 
 function runGeoJson() {
-  const input = $("gjInput").value;
-  const src = $("gjSrcCrs").value.trim();
-  const dst = $("gjDstCrs").value;
-  const maxSeg = Number($("gjDenseSlider").value);
-  const res = parseRes(moonproj.reproject_geojson_json(input, src, dst, maxSeg));
+  const res = parseRes(moonproj.reproject_geojson_json($("gjInput").value, $("gjSrcCrs").value.trim(), $("gjDstCrs").value, Number($("gjDenseSlider").value)));
   if (!res.ok) { $("gjError").innerHTML = `<div class="error-banner">❌ ${res.error}</div>`; return; }
   $("gjError").innerHTML = "";
   $("gjOutput").value = JSON.stringify(res.geojson, null, 2);
@@ -1919,71 +2146,40 @@ function runGeoJson() {
     $("gjEllpsArea").textContent = `${Math.round(ellpsA).toLocaleString()} km²`;
     if (typeof planarA === "number") {
       $("gjPlanarArea").textContent = `${Math.round(planarA).toLocaleString()} km²`;
-      const sign = errPct >= 0 ? "+" : "";
-      const absErr = Math.abs(errPct);
-      $("gjAreaErr").textContent = `${sign}${errPct.toFixed(2)}%`;
-      $("gjAreaErr").className = "v " + (absErr < 1.0 ? "emerald" : absErr < 15.0 ? "amber" : "rose");
-    } else {
-      $("gjPlanarArea").textContent = "地理经纬度";
-      $("gjAreaErr").textContent = "--";
-      $("gjAreaErr").className = "v";
-    }
-  } else {
-    $("gjEllpsArea").textContent = "无多边形要素";
-    $("gjPlanarArea").textContent = "--";
-    $("gjAreaErr").textContent = "--";
-    $("gjAreaErr").className = "v";
-  }
+      $("gjAreaErr").textContent = `${errPct >= 0 ? "+" : ""}${errPct.toFixed(2)}%`;
+      $("gjAreaErr").className = "v " + (Math.abs(errPct) < 1.0 ? "emerald" : Math.abs(errPct) < 15.0 ? "amber" : "rose");
+    } else { $("gjPlanarArea").textContent = "地理经纬度"; $("gjAreaErr").textContent = "--"; $("gjAreaErr").className = "v"; }
+  } else { $("gjEllpsArea").textContent = "无多边形要素"; $("gjPlanarArea").textContent = "--"; $("gjAreaErr").textContent = "--"; $("gjAreaErr").className = "v"; }
 
   const polygons = [], openLines = [], points = [];
   extractGeoJsonDrawables(res.geojson, polygons, openLines, points);
-  const allPts = polygons.concat(openLines, points.map((p) => [p]));
-  const bounds = res.bbox || computeBoundsNested([allPts]);
-
+  const bounds = res.bbox || computeBoundsNested([polygons.concat(openLines, points.map((p) => [p]))]);
   const canvas = $("geojsonCanvas");
   const { ctx, w, h } = setupCanvas(canvas, 245);
   ctx.clearRect(0, 0, w, h);
 
   const [minX, minY, maxX, maxY] = bounds;
-  const padX = 28, padTop = 44, padBottom = 18;
-  const scale = Math.min((w - padX * 2) / Math.max(maxX - minX, 1), (h - padTop - padBottom) / Math.max(maxY - minY, 1));
+  const scale = Math.min((w - 56) / Math.max(maxX - minX, 1), (h - 62) / Math.max(maxY - minY, 1));
   const midX = 0.5 * (minX + maxX), midY = 0.5 * (minY + maxY);
-  const toScreen = (x, y) => [w * 0.5 + (x - midX) * scale, padTop + (h - padTop - padBottom) * 0.5 - (y - midY) * scale];
-
-  drawProjectedNested(ctx, polygons, toScreen, "#38bdf8", "rgba(56,189,248,0.22)", 2.0, w * 2);
+  const toScreen = (x, y) => [w * 0.5 + (x - midX) * scale, 44 + (h - 62) * 0.5 - (y - midY) * scale];
+  drawProjectedNested(ctx, polygons, toScreen, "#38bdf8", "rgba(56,189,248,0.22)", 1.9, w * 2);
   drawProjectedNested(ctx, openLines, toScreen, "#34d399", null, 2.5, w * 2);
-  for (const pt of points) {
-    const [sx, sy] = toScreen(pt[0], pt[1]);
-    ctx.beginPath(); ctx.arc(sx, sy, 5, 0, Math.PI * 2); ctx.fillStyle = "#f59e0b"; ctx.fill();
-  }
-  let vtx = points.length;
-  polygons.forEach((l) => (vtx += l.length));
-  openLines.forEach((l) => (vtx += l.length));
+  for (const pt of points) { const [sx, sy] = toScreen(pt[0], pt[1]); ctx.beginPath(); ctx.arc(sx, sy, 5, 0, Math.PI * 2); ctx.fillStyle = "#f59e0b"; ctx.fill(); }
+  let vtx = points.length; polygons.forEach((l) => (vtx += l.length)); openLines.forEach((l) => (vtx += l.length));
   $("gjHudInfo").textContent = `已投影 ${vtx} 个顶点 · BBox: [${bounds.map((n) => Math.round(n)).join(", ")}]`;
 }
 $("btnGjRun").addEventListener("click", runGeoJson);
-
 $("btnGjDownload").addEventListener("click", () => {
-  const blob = new Blob([$("gjOutput").value], { type: "application/geo+json" });
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "reprojected.geojson";
-  a.click();
+  a.href = URL.createObjectURL(new Blob([$("gjOutput").value], { type: "application/geo+json" }));
+  a.download = "reprojected.geojson"; a.click();
 });
-
 const dropzone = $("gjDropzone"), fileInput = $("gjFileInput");
 dropzone.addEventListener("click", () => fileInput.click());
-fileInput.addEventListener("change", (e) => {
-  const f = e.target.files[0]; if (!f) return;
-  f.text().then((txt) => { $("gjInput").value = txt; runGeoJson(); });
-});
+fileInput.addEventListener("change", (e) => { const f = e.target.files[0]; if (f) f.text().then((t) => { $("gjInput").value = t; runGeoJson(); }); });
 dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
 dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
-dropzone.addEventListener("drop", (e) => {
-  e.preventDefault(); dropzone.classList.remove("dragover");
-  const f = e.dataTransfer.files[0]; if (!f) return;
-  f.text().then((txt) => { $("gjInput").value = txt; runGeoJson(); });
-});
+dropzone.addEventListener("drop", (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); const f = e.dataTransfer.files[0]; if (f) f.text().then((t) => { $("gjInput").value = t; runGeoJson(); }); });
 
 // ==================== TAB 4: LIVE BROWSER BENCHMARK ====================
 function runBrowserBenchmark() {
@@ -1997,7 +2193,6 @@ function runBrowserBenchmark() {
     ["Karney 六阶级数 UTM 50N (EPSG:32650)", "EPSG:32650"],
     ["CGCS2000 3° 高斯-克吕格 (EPSG:4527)", "EPSG:4527"],
   ];
-
   const results = [];
   let totalMs = 0;
   for (const [label, crs] of cases) {
@@ -2008,36 +2203,33 @@ function runBrowserBenchmark() {
     totalMs += dt;
     results.push({ label, crs, dt, ptsPerSec: Math.round(N / (dt / 1000)), chk });
   }
-  const maxThroughput = Math.max(...results.map((r) => r.ptsPerSec));
-  $("benchBars").innerHTML = results
-    .map((r) => {
-      const pct = Math.max(6, Math.round((r.ptsPerSec / maxThroughput) * 100));
-      const labelTxt = `${(r.ptsPerSec / 1e6).toFixed(2)}M pts/s`;
-      const inside = pct >= 18;
-      return `
-        <div class="bench-row">
-          <div class="bench-head">
-            <span><strong>${r.label}</strong></span>
-            <span class="mono muted">${r.dt.toFixed(2)} ms · <strong style="color:#34d399">${r.ptsPerSec.toLocaleString()} pts/s</strong></span>
-          </div>
-          <div class="bench-track">
-            <div class="bench-fill" style="width:${pct}%">${inside ? labelTxt : ""}</div>
-            ${inside ? "" : `<span class="bench-out-label" style="left:calc(${pct}% + 10px)">${labelTxt}</span>`}
-          </div>
+  const maxT = Math.max(...results.map((r) => r.ptsPerSec));
+  $("benchBars").innerHTML = results.map((r) => {
+    const pct = Math.max(6, Math.round((r.ptsPerSec / maxT) * 100));
+    const lbl = `${(r.ptsPerSec / 1e6).toFixed(2)}M pts/s`;
+    const inside = pct >= 18;
+    return `
+      <div class="bench-row">
+        <div class="bench-head">
+          <span><strong>${r.label}</strong></span>
+          <span class="mono muted">${r.dt.toFixed(2)} ms · <strong style="color:#34d399">${r.ptsPerSec.toLocaleString()} pts/s</strong></span>
         </div>
-      `;
-    })
-    .join("");
-
+        <div class="bench-track">
+          <div class="bench-fill" style="width:${pct}%">${inside ? lbl : ""}</div>
+          ${inside ? "" : `<span class="bench-out-label" style="left:calc(${pct}% + 10px)">${lbl}</span>`}
+        </div>
+      </div>`;
+  }).join("");
   $("bTotalPts").textContent = (N * cases.length).toLocaleString();
   $("bTotalMs").textContent = `${totalMs.toFixed(1)} ms`;
-  $("bPeakPts").textContent = `${(maxThroughput / 1e6).toFixed(2)}M pts/s`;
+  $("bPeakPts").textContent = `${(maxT / 1e6).toFixed(2)}M pts/s`;
   $("bUtmPts").textContent = `${(results[5].ptsPerSec / 1e6).toFixed(2)}M pts/s`;
 }
 $("btnRunBench").addEventListener("click", runBrowserBenchmark);
 
 // ==================== INITIALIZE ALL VIEWS ====================
-renderStudio();
+updateHeroCountryCard();
+renderHeroGlobe();
 runWbTransform();
 refreshEpsgList(116.3974, 39.9093);
 runCrsConvert();
@@ -2048,6 +2240,7 @@ runPipeline(false);
 updateBatchFields();
 runBatchConvert();
 window.addEventListener("resize", () => {
+  if (activeTab === "globe") requestHeroRender();
   if (activeTab === "studio") scheduleStudioRender();
   if (activeTab === "routes") { renderRoute(); runGeoJson(); }
 });

@@ -1,4 +1,4 @@
-import { NE_FEATURES, NE_COUNTRIES, NE_CHINA } from "./data/world_110m.js";
+import { NE_FEATURES, NE_COUNTRIES, NE_CHINA } from "./data/world_50m.js";
 
 export { NE_FEATURES, NE_COUNTRIES, NE_CHINA };
 
@@ -435,7 +435,7 @@ export function buildRingMeta(rings) {
     for (let i = 1; i < raw.length; i++) {
       totalD += wrap180(raw[i][0] - raw[i - 1][0]);
     }
-    const isAntarctica = Math.abs(totalD) > 180;
+    const isAntarctica = Math.abs(totalD) > 180 || raw.some((pt) => pt[1] <= -89.4);
     let clean = raw;
     if (isAntarctica) {
       clean = raw.filter((pt) => pt[1] > -89.4);
@@ -590,16 +590,21 @@ function preparePolarCap2D(cleanRing, lon0, minLat, maxLat, limitDLon, isNorthCa
     if (curD > maxD) maxD = curD;
     unwrapped.push([curD, loop[curIdx][1]]);
   }
-  const endD = unwrapped[0][0] + 360;
+  const startD = unwrapped[0][0];
+  const lastD = unwrapped[unwrapped.length - 1][0];
+  const windDir = lastD >= startD ? 1 : -1;
+  const endD = startD + windDir * 360;
   const endLat = unwrapped[0][1];
+  if (endD < minD) minD = endD;
   if (endD > maxD) maxD = endD;
   unwrapped.push([endD, endLat]);
 
   const capLat = isNorthCap ? maxLat : minLat;
-  for (let dx = endD; dx >= unwrapped[0][0]; dx -= 8) {
+  const step = windDir > 0 ? -8 : 8;
+  for (let dx = endD; windDir > 0 ? dx >= startD : dx <= startD; dx += step) {
     unwrapped.push([dx, capLat]);
   }
-  unwrapped.push([unwrapped[0][0], capLat]);
+  unwrapped.push([startD, capLat]);
 
   const bound = Math.min(limitDLon, 179.92);
   const out = [];
@@ -805,4 +810,72 @@ export function preparePolygonsForProjection(kind, projId, lon0, lat0, conicSign
 export function prepareCustomRingsForProjection(rawRings, projId, lon0, lat0, conicSign = 1) {
   const metas = buildRingMeta(rawRings);
   return clipMetasForProjection(metas, projId, lon0, lat0, conicSign);
+}
+
+// Compute 100% lon_0-invariant analytical viewport bounds for every one of the 21 projections.
+// Eliminates ALL zoom-pumping / twitching when continents cross cut seams or antipodes during drag!
+export function getAnalyticalBounds(item, spec, lon0, conicSign, projectFlatFn) {
+  const R = 6378137.0;
+  switch (item.id) {
+    case "ortho":
+      return [-R * 1.06, -R * 1.06, R * 1.06, R * 1.06];
+    case "laea":
+      return [-R * 2.04, -R * 2.04, R * 2.04, R * 2.04];
+    case "aeqd":
+      return [-R * 3.18, -R * 3.18, R * 3.18, R * 3.18];
+    case "stere":
+      return [-1.35e7, -1.35e7, 1.35e7, 1.35e7];
+    case "gnom":
+      return [-1.35e7, -9.5e6, 1.35e7, 9.5e6];
+    case "eqearth":
+      return [-1.76e7, -8.7e6, 1.76e7, 8.7e6];
+    case "robin":
+      return [-1.73e7, -8.9e6, 1.73e7, 8.9e6];
+    case "moll":
+      return [-1.84e7, -9.3e6, 1.84e7, 9.3e6];
+    case "eck4":
+      return [-1.72e7, -8.7e6, 1.72e7, 8.7e6];
+    case "sinu":
+      return [-2.04e7, -1.03e7, 2.04e7, 1.03e7];
+    case "vandg":
+      return [-2.04e7, -2.04e7, 2.04e7, 2.04e7];
+    case "webmerc":
+      return [-2.02e7, -1.66e7, 2.02e7, 1.66e7];
+    case "poly":
+      return [-1.52e7, -1.18e7, 1.52e7, 1.24e7];
+    case "tmerc":
+    case "cass":
+      return [-1.18e7, -9.8e6, 1.18e7, 9.8e6];
+    default: {
+      // Parameter-dependent projections (aea, lcc, eqdc, cea, eqc, merc):
+      // sample ONLY symmetric mathematical boundary points anchored relative to lon0 -> 100% invariant to lon0!
+      let maxLat = item.id === "merc" ? 84.4 : 89.0;
+      let minLat = -maxLat;
+      if (item.id === "lcc") {
+        if (conicSign < 0) { maxLat = 52; minLat = -89.0; }
+        else { minLat = -52; maxLat = 89.0; }
+      }
+      const samples = [];
+      const dLons = [-179.8, -135, -90, -45, 0, 45, 90, 135, 179.8];
+      const lats = [minLat, minLat * 0.5, 0, maxLat * 0.5, maxLat];
+      for (const dl of dLons) {
+        const lo = wrap180(lon0 + dl);
+        for (const la of lats) samples.push(lo, la);
+      }
+      const out = projectFlatFn(spec, samples);
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (let i = 0; i + 1 < out.length; i += 2) {
+        const x = out[i], y = out[i + 1];
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+      if (!Number.isFinite(minX)) return [-2e7, -1.2e7, 2e7, 1.2e7];
+      const padX = (maxX - minX) * 0.03;
+      const padY = (maxY - minY) * 0.03;
+      return [minX - padX, minY - padY, maxX + padX, maxY + padY];
+    }
+  }
 }
