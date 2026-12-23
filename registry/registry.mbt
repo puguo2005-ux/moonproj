@@ -71,6 +71,10 @@ pub fn lookup_epsg_proj_string(code : Int32) -> String raise @types.ProjError {
       "+proj=laea +lat_0=-90 +lon_0=0 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs"
     5070 =>
       "+proj=aea +lat_0=23 +lon_0=-96 +lat_1=29.5 +lat_2=45.5 +x_0=0 +y_0=0 +datum=NAD83 +units=m +no_defs"
+    6933 =>
+      "+proj=cea +lon_0=0 +lat_ts=30 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs"
+    8857 =>
+      "+proj=eqearth +lon_0=0 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs"
     _ => raise @types.ProjError::UnsupportedEpsg(code)
   }
 }

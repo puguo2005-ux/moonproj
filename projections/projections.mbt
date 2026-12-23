@@ -13,6 +13,16 @@ pub(all) enum Projection {
   AzimuthalEquidistant(AeqdProj)
   Orthographic(OrthoProj)
   Gnomonic(GnomProj)
+  CylindricalEqualArea(CeaProj)
+  CassiniSoldner(CassProj)
+  EquidistantConic(EqdcProj)
+  Polyconic(PolyProj)
+  Sinusoidal(SinuProj)
+  Mollweide(MollProj)
+  Eckert4(Eck4Proj)
+  EqualEarth(EqEarthProj)
+  Robinson(RobinProj)
+  VanDerGrinten(VandgProj)
 }
 
 ///|
@@ -37,6 +47,16 @@ pub fn Projection::from_params(
     "aeqd" => Projection::AzimuthalEquidistant(AeqdProj::from_params(params))
     "ortho" => Projection::Orthographic(OrthoProj::from_params(params))
     "gnom" => Projection::Gnomonic(GnomProj::from_params(params))
+    "cea" => Projection::CylindricalEqualArea(CeaProj::from_params(params))
+    "cass" => Projection::CassiniSoldner(CassProj::from_params(params))
+    "eqdc" => Projection::EquidistantConic(EqdcProj::from_params(params))
+    "poly" => Projection::Polyconic(PolyProj::from_params(params))
+    "sinu" => Projection::Sinusoidal(SinuProj::from_params(params))
+    "moll" => Projection::Mollweide(MollProj::from_params(params))
+    "eck4" => Projection::Eckert4(Eck4Proj::from_params(params))
+    "eqearth" => Projection::EqualEarth(EqEarthProj::from_params(params))
+    "robin" => Projection::Robinson(RobinProj::from_params(params))
+    "vandg" => Projection::VanDerGrinten(VandgProj::from_params(params))
     other => raise @types.ProjError::UnsupportedProjection(other)
   }
 }
@@ -69,6 +89,16 @@ pub fn Projection::forward(
     Projection::AzimuthalEquidistant(p) => p.forward(lon_rad, lat_rad)
     Projection::Orthographic(p) => p.forward(lon_rad, lat_rad)
     Projection::Gnomonic(p) => p.forward(lon_rad, lat_rad)
+    Projection::CylindricalEqualArea(p) => p.forward(lon_rad, lat_rad)
+    Projection::CassiniSoldner(p) => p.forward(lon_rad, lat_rad)
+    Projection::EquidistantConic(p) => p.forward(lon_rad, lat_rad)
+    Projection::Polyconic(p) => p.forward(lon_rad, lat_rad)
+    Projection::Sinusoidal(p) => p.forward(lon_rad, lat_rad)
+    Projection::Mollweide(p) => p.forward(lon_rad, lat_rad)
+    Projection::Eckert4(p) => p.forward(lon_rad, lat_rad)
+    Projection::EqualEarth(p) => p.forward(lon_rad, lat_rad)
+    Projection::Robinson(p) => p.forward(lon_rad, lat_rad)
+    Projection::VanDerGrinten(p) => p.forward(lon_rad, lat_rad)
   }
 }
 
@@ -91,6 +121,16 @@ pub fn Projection::inverse(
     Projection::AzimuthalEquidistant(p) => p.inverse(x, y)
     Projection::Orthographic(p) => p.inverse(x, y)
     Projection::Gnomonic(p) => p.inverse(x, y)
+    Projection::CylindricalEqualArea(p) => p.inverse(x, y)
+    Projection::CassiniSoldner(p) => p.inverse(x, y)
+    Projection::EquidistantConic(p) => p.inverse(x, y)
+    Projection::Polyconic(p) => p.inverse(x, y)
+    Projection::Sinusoidal(p) => p.inverse(x, y)
+    Projection::Mollweide(p) => p.inverse(x, y)
+    Projection::Eckert4(p) => p.inverse(x, y)
+    Projection::EqualEarth(p) => p.inverse(x, y)
+    Projection::Robinson(p) => p.inverse(x, y)
+    Projection::VanDerGrinten(p) => p.inverse(x, y)
   }
 }
 
