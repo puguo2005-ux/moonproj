@@ -7,8 +7,8 @@
 | 测试模块 | 覆盖内容 | 精度指标 |
 | :--- | :--- | :--- |
 | `types/` & `datum/` | 椭球参数、ECEF 互转、3/7 参数 Helmert（含南北极点） | 往返误差 `< 1e-10°` / `< 1e-8 m` |
-| `parser/` & `wkt/` | PROJ string、WKT1 (`.prj`)、WKT2 (ISO 19162)、PROJJSON | 跨格式转换坐标一致 `< 1e-5 m` |
-| `registry/` | 450+ 全球/多国 EPSG（WGS84、UTM 120 带、CGCS2000/北京54/西安80、欧美日澳等） | 与官方 EPSG 规则完全一致 |
+| `parser/` & `wkt/` | PROJ string、度分秒 `DMS`、WKT1 (`.prj`)、WKT2 (ISO 19162)、PROJJSON | 跨格式转换坐标一致 `< 1e-5 m` |
+| `registry/` | 448 个全球/多国 EPSG 注册表 + 目录搜索与按经纬度推荐（WGS84、UTM 120 带、CGCS2000/北京54/西安80、欧美日澳等） | 与官方 EPSG 规则完全一致 |
 | `projections/` | 21 种地图投影（含 Karney 2011 六阶 Krüger `tmerc`/`utm`、椭球 `eqearth`、`laea`、`stere` 等） | 平面精度 `< 1e-4 m`，往返 `< 1e-9°`（`tmerc` 偏离中央经线 45° 内 `< 1e-11°`） |
 | `distortion/` | 任意投影 Tissot 指示椭圆、尺度/面积变形与子午线收敛角 | 等角投影角变形 `< 0.001°`，等面积投影面积比 `1.0000 ± 1e-4` |
 | `pipeline/` | PROJ 6+ `+proj=pipeline +step ...` 多步可逆管线（含 `cart`/`helmert`/`axisswap`/`affine`） | 3D 全管线正反算误差 `< 1e-5 m` |
@@ -17,7 +17,7 @@
 | `grid/` | MGRS（含挪威/斯瓦尔巴特殊带）、Plus Codes (OLC)、Geohash（含 8 邻域）、Maidenhead、XYZ/Quadkey | 编解码对齐 NGA / Google OLC 规范（北京天安门 `50SMK4849417864` / `OM89ev` / `wx4g0...`） |
 | `china/` | WGS84 ↔ GCJ-02 ↔ BD-09（不动点迭代反算） | 往返精度 `< 1e-10°`（亚毫米级） |
 | `geojson/` | RFC 7946 全 9 种类型重投影、Z 坐标保留、bbox 更新与边加密 | 往返精度 `< 1e-9°` |
-| `golden/` | 全 21 种投影矩阵 + 中国 34 省会/特别行政区全链路 + 28 个多国 EPSG 四格式等价 + 全球航线/网格回归 | **全项目 200+ 项独立测试全绿通过** |
+| `golden/` & `web_api/` | 全 21 种投影矩阵 + 中国 34 省会/特别行政区全链路 + 28 个多国 EPSG 四格式等价 + 全球航线/网格与 Web 桥接回归 | **全项目 211 项独立测试全绿通过** |
 
 ## 2. 代表性基准校验点（北京天安门 `116.3974°E, 39.9093°N`）
 
