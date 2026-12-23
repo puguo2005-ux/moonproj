@@ -90,4 +90,17 @@ test "web_api geodesic circle, polygon metrics, EPSG search, DMS, China shift, a
   assert_true(shp_demo.contains("\"ok\":true"))
   assert_true(shp_demo.contains("\"format\":\"Shapefile\""))
   assert_true(shp_demo.contains("\"area_km2\":"))
+
+  // Verify batch flat distortion for WebMercator (equator s~1, 60N s~4, conformal omega~0)
+  // vs Equal Earth (everywhere s~1)
+  let dist_wm = @web_api.compute_distortion_flat("EPSG:3857", [
+    0.0, 0.0, 10.0, 60.0,
+  ])
+  assert_eq(dist_wm.length(), 4)
+  assert_true((dist_wm[0] - 1.0).abs() < 0.02)
+  assert_true((dist_wm[2] - 4.0).abs() < 0.1)
+  assert_true(dist_wm[3] < 0.05)
+
+  let dist_eq = @web_api.compute_distortion_flat("EPSG:8857", [10.0, 60.0])
+  assert_true((dist_eq[0] - 1.0).abs() < 0.01)
 }

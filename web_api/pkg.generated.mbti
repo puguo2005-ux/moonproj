@@ -8,6 +8,8 @@ pub fn benchmark_case(Int32, Int32) -> Double
 
 pub fn china_transform_json(String, Double, Double) -> String
 
+pub fn compute_distortion_flat(String, FixedArray[Double]) -> FixedArray[Double]
+
 pub fn compute_distortion_json(String, Double, Double) -> String
 
 pub fn convert_crs_json(String, String) -> String

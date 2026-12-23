@@ -478,10 +478,44 @@ export function buildRingMeta(rings) {
 
 const COUNTRIES_META = buildRingMeta(NE_COUNTRIES);
 const CHINA_META = buildRingMeta(NE_CHINA);
-const FEATURE_METAS = NE_FEATURES.map((feat) => ({
-  feat,
-  ringMetas: buildRingMeta(feat.rings),
-}));
+const FEATURE_METAS = NE_FEATURES.map((feat, idx) => {
+  feat._idx = idx;
+  const ringMetas = buildRingMeta(feat.rings);
+  for (const rm of ringMetas) rm.ownerIdx = idx;
+  return { feat, ringMetas };
+});
+
+// Flat country rings with owner feature index for 1-call heatmap rendering
+const OWNED_COUNTRY_METAS = [];
+for (const { ringMetas } of FEATURE_METAS) {
+  for (const rm of ringMetas) OWNED_COUNTRY_METAS.push(rm);
+}
+
+// Representative centroid (largest ring, clamped to [-78, 78] deg) for each of the 225 countries
+export const NE_CENTROIDS_FLAT = (() => {
+  const flat = new Array(NE_FEATURES.length * 2);
+  for (let i = 0; i < FEATURE_METAS.length; i++) {
+    const { ringMetas } = FEATURE_METAS[i];
+    let best = ringMetas[0];
+    let bestSpan = -1;
+    for (const rm of ringMetas) {
+      const span = (rm.maxDx - rm.minDx) * (rm.maxLat - rm.minLat);
+      if (span > bestSpan) { bestSpan = span; best = rm; }
+    }
+    let lon = 0, lat = 0;
+    if (best) {
+      if (best.isAntarctica) {
+        lon = 0; lat = -76.5;
+      } else {
+        lon = wrap180(best.anchorLon + 0.5 * (best.minDx + best.maxDx));
+        lat = clamp(0.5 * (best.minLat + best.maxLat), -78, 78);
+      }
+    }
+    flat[i * 2] = lon;
+    flat[i * 2 + 1] = lat;
+  }
+  return flat;
+})();
 
 // Fast point-in-country lookup in WGS84 (lon, lat) (< 0.05 ms per mousemove)
 export function findCountryAtLonLat(lon, lat) {
@@ -800,6 +834,52 @@ function clipMetasForProjection(metas, projId, lon0, lat0, conicSign = 1) {
     for (const p of pieces) out.push(p);
   }
   return out;
+}
+
+function clipMetasWithOwners(metas, projId, lon0, lat0, conicSign = 1) {
+  const polys = [];
+  const owners = [];
+  if (projId === "ortho" || projId === "gnom" || projId === "stere" || projId === "laea" || projId === "aeqd") {
+    const minCosC =
+      projId === "ortho" ? 0.002 :
+      projId === "gnom" ? 0.42 :
+      projId === "stere" ? -0.78 :
+      -0.985;
+    const lo = lon0 * DEG2RAD;
+    const la = lat0 * DEG2RAD;
+    const cx = Math.cos(la) * Math.cos(lo);
+    const cy = Math.cos(la) * Math.sin(lo);
+    const cz = Math.sin(la);
+    const ex = -Math.sin(lo), ey = Math.cos(lo), ez = 0;
+    const nx = -Math.sin(la) * Math.cos(lo), ny = -Math.sin(la) * Math.sin(lo), nz = Math.cos(la);
+    for (const meta of metas) {
+      const pieces = clipRingSphere(meta, cx, cy, cz, ex, ey, ez, nx, ny, nz, minCosC);
+      for (const p of pieces) { polys.push(p); owners.push(meta.ownerIdx ?? -1); }
+    }
+    return { polys, owners };
+  }
+
+  let maxLat = (projId === "webmerc" || projId === "merc") ? 84.4 : 89.4;
+  let minLat = -maxLat;
+  if (projId === "lcc") {
+    if (conicSign < 0) {
+      maxLat = 55;
+      minLat = -89.4;
+    } else {
+      minLat = -55;
+      maxLat = 89.4;
+    }
+  }
+  const limitDLon = (projId === "tmerc" || projId === "cass") ? 72 : 179.92;
+  for (const meta of metas) {
+    const pieces = clipRing2D(meta, lon0, minLat, maxLat, limitDLon);
+    for (const p of pieces) { polys.push(p); owners.push(meta.ownerIdx ?? -1); }
+  }
+  return { polys, owners };
+}
+
+export function prepareOwnedCountryPolygons(projId, lon0, lat0, conicSign = 1) {
+  return clipMetasWithOwners(OWNED_COUNTRY_METAS, projId, lon0, lat0, conicSign);
 }
 
 export function preparePolygonsForProjection(kind, projId, lon0, lat0, conicSign = 1) {

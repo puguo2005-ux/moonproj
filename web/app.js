@@ -1,16 +1,18 @@
-import * as moonproj from "./vendor/moonproj.js?v=20261224d";
+import * as moonproj from "./vendor/moonproj.js?v=20261224e";
 import {
   NE_FEATURES,
+  NE_CENTROIDS_FLAT,
   MAJOR_CITIES,
   PROJECTION_CATALOG,
   SAMPLE_GEOJSONS,
   buildGraticule,
   buildOceanOutline,
   preparePolygonsForProjection,
+  prepareOwnedCountryPolygons,
   prepareCustomRingsForProjection,
   findCountryAtLonLat,
   getAnalyticalBounds,
-} from "./world_data.js";
+} from "./world_data.js?v=20261224e";
 
 // ==================== STATIC FLAT GEOMETRY PRECOMPUTATION ====================
 function flattenPolys(polys) {
@@ -1008,6 +1010,7 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
   const showChina = $("chkChina").checked;
   const showCities = $("chkCities").checked;
   const showGeoCircle = $("chkGeoCircle").checked;
+  const heatmapMode = $("heatmapMode") ? $("heatmapMode").value : "none";
 
   // 100% lon_0-invariant analytical viewport bounds -> ZERO drag twitching on ALL 21 projections!
   const bounds = getAnalyticalBounds(item, spec, studioState.lon0, conicSign, moonproj.project_flat_coords);
@@ -1029,11 +1032,17 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
   const projWidthPx = spanX * scale;
   const maxJump = projWidthPx * 0.35;
 
-  const clippedCountries = preparePolygonsForProjection("countries", item.id, studioState.lon0, studioState.lat0, conicSign);
+  const ownedData = heatmapMode !== "none"
+    ? prepareOwnedCountryPolygons(item.id, studioState.lon0, studioState.lat0, conicSign)
+    : null;
+  const clippedCountries = ownedData
+    ? ownedData.polys
+    : preparePolygonsForProjection("countries", item.id, studioState.lon0, studioState.lat0, conicSign);
   const countryFlat = projectPolysFlat(spec, clippedCountries);
   const chinaFlat = showChina
     ? projectPolysFlat(spec, preparePolygonsForProjection("china", item.id, studioState.lon0, studioState.lat0, conicSign))
     : null;
+  const distFlat = heatmapMode !== "none" ? getCachedDistortionFlat(spec) : null;
 
   let oceanFlat = null;
   if (item.globalFrame === "outline" || item.globalFrame === "merc") {
@@ -1098,22 +1107,34 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
     }
   }
 
-  // 3. 1:50m 225-Country Natural Earth Landmasses
-  const landGrad = ctx.createLinearGradient(0, padTop, 0, h - padBottom);
-  if (studioState.theme === "dark") {
-    landGrad.addColorStop(0, "rgba(56, 106, 152, 0.92)");
-    landGrad.addColorStop(0.5, "rgba(42, 85, 128, 0.92)");
-    landGrad.addColorStop(1, "rgba(33, 69, 108, 0.92)");
+  // 3. 1:50m 225-Country Natural Earth Landmasses (standard or 225-country Distortion Heatmap!)
+  if (heatmapMode !== "none" && ownedData && distFlat) {
+    drawHeatmapPolygons(ctx, countryFlat, ownedData.owners, distFlat, heatmapMode, toScreen, pal.landStroke, studioState.theme === "dark", maxJump);
   } else {
-    landGrad.addColorStop(0, "#f7f3e3");
-    landGrad.addColorStop(0.5, "#efe8d2");
-    landGrad.addColorStop(1, "#e7dfc6");
+    const landGrad = ctx.createLinearGradient(0, padTop, 0, h - padBottom);
+    if (studioState.theme === "dark") {
+      landGrad.addColorStop(0, "rgba(56, 106, 152, 0.92)");
+      landGrad.addColorStop(0.5, "rgba(42, 85, 128, 0.92)");
+      landGrad.addColorStop(1, "rgba(33, 69, 108, 0.92)");
+    } else {
+      landGrad.addColorStop(0, "#f7f3e3");
+      landGrad.addColorStop(0.5, "#efe8d2");
+      landGrad.addColorStop(1, "#e7dfc6");
+    }
+    drawFlatPolygons(ctx, countryFlat, toScreen, pal.landStroke, landGrad, 0.78, maxJump);
   }
-  drawFlatPolygons(ctx, countryFlat, toScreen, pal.landStroke, landGrad, 0.78, maxJump);
 
-  // 4. Highlighted China
+  // 4. Highlighted China (outline-only when heatmap is active so China's distortion color shines through!)
   if (showChina && chinaFlat) {
-    drawFlatPolygons(ctx, chinaFlat, toScreen, pal.chinaStroke, pal.chinaFill, 1.6, maxJump);
+    drawFlatPolygons(
+      ctx,
+      chinaFlat,
+      toScreen,
+      heatmapMode !== "none" ? "#ffffff" : pal.chinaStroke,
+      heatmapMode !== "none" ? null : pal.chinaFill,
+      heatmapMode !== "none" ? 2.0 : 1.6,
+      maxJump,
+    );
   }
 
   // 4b. Selected & Hovered Country
@@ -1264,8 +1285,324 @@ function renderMapToCanvas(canvas, projId, cssHeight) {
   return { toScreen, fromScreen, spec, cx0, cy0, item };
 }
 
+// ==================== 225-COUNTRY DISTORTION HEATMAP & PROJECTION MORPHING ENGINE ====================
+const distortionFlatCache = new Map();
+function getCachedDistortionFlat(spec) {
+  if (distortionFlatCache.has(spec)) return distortionFlatCache.get(spec);
+  const arr = moonproj.compute_distortion_flat(spec, NE_CENTROIDS_FLAT);
+  if (distortionFlatCache.size > 40) distortionFlatCache.clear();
+  distortionFlatCache.set(spec, arr);
+  return arr;
+}
+
+const HEATMAP_STOPS = [
+  [0.0, 16, 185, 129],  // emerald (#10b981)
+  [0.28, 132, 204, 22], // lime (#84cc16)
+  [0.55, 245, 158, 11], // amber (#f59e0b)
+  [0.80, 249, 115, 22], // orange (#f97316)
+  [1.0, 225, 29, 72],   // crimson (#e11d48)
+];
+
+function heatmapRgbFromScore(tRaw, isDark) {
+  const t = Math.max(0, Math.min(1, tRaw));
+  for (let i = 0; i < HEATMAP_STOPS.length - 1; i++) {
+    const a = HEATMAP_STOPS[i], b = HEATMAP_STOPS[i + 1];
+    if (t >= a[0] && t <= b[0]) {
+      const f = (t - a[0]) / Math.max(b[0] - a[0], 1e-6);
+      const r = Math.round(a[1] + (b[1] - a[1]) * f);
+      const g = Math.round(a[2] + (b[2] - a[2]) * f);
+      const bl = Math.round(a[3] + (b[3] - a[3]) * f);
+      return `rgba(${r}, ${g}, ${bl}, ${isDark ? 0.86 : 0.88})`;
+    }
+  }
+  return isDark ? "rgba(225, 29, 72, 0.86)" : "rgba(225, 29, 72, 0.88)";
+}
+
+function distortionScore(mode, s, omega) {
+  if (mode === "area") {
+    if (!Number.isFinite(s) || s <= 0) return NaN;
+    return Math.min(1, Math.abs(Math.log2(s)) / 2.35);
+  }
+  if (!Number.isFinite(omega)) return NaN;
+  return Math.min(1, Math.max(0, omega) / 45.0);
+}
+
+function drawHeatmapPolygons(ctx, flatGroup, owners, distFlat, mode, toScreen, strokeStyle, isDark, maxJumpPx) {
+  if (!flatGroup || !flatGroup.lens || flatGroup.lens.length === 0) return;
+  const arr = flatGroup.out;
+  const lens = flatGroup.lens;
+  ctx.strokeStyle = isDark ? "rgba(15, 23, 42, 0.72)" : "rgba(30, 41, 59, 0.55)";
+  ctx.lineWidth = 0.75;
+  ctx.lineJoin = "round";
+  let offset = 0;
+  for (let r = 0; r < lens.length; r++) {
+    const count = lens[r];
+    let hasBreak = false, validCount = 0, penDown = false, prevSx = 0, prevSy = 0;
+    ctx.beginPath();
+    for (let i = 0; i < count; i++) {
+      const x = arr[offset++];
+      const y = arr[offset++];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        if (validCount > 0) hasBreak = true;
+        penDown = false;
+        continue;
+      }
+      const [sx, sy] = toScreen(x, y);
+      if (!penDown) { ctx.moveTo(sx, sy); penDown = true; }
+      else if (Math.hypot(sx - prevSx, sy - prevSy) > maxJumpPx) { hasBreak = true; ctx.moveTo(sx, sy); }
+      else { ctx.lineTo(sx, sy); }
+      validCount++;
+      prevSx = sx;
+      prevSy = sy;
+    }
+    const oi = owners[r];
+    let fill = isDark ? "rgba(51, 65, 85, 0.65)" : "rgba(203, 213, 225, 0.75)";
+    if (oi >= 0 && distFlat && oi * 2 + 1 < distFlat.length) {
+      const score = distortionScore(mode, distFlat[oi * 2], distFlat[oi * 2 + 1]);
+      if (Number.isFinite(score)) fill = heatmapRgbFromScore(score, isDark);
+    }
+    if (validCount >= 3 && !hasBreak) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (validCount >= 2) ctx.stroke();
+  }
+}
+
+function updateHeatmapLegend() {
+  const mode = $("heatmapMode") ? $("heatmapMode").value : "none";
+  const box = $("heatmapLegend");
+  if (!box) return;
+  if (mode === "none") {
+    box.style.display = "none";
+    return;
+  }
+  box.style.display = "block";
+  if (mode === "area") {
+    $("hmLegendTitle").textContent = "面积变形热力图 |log₂(s)|";
+    $("hmLegendTicks").innerHTML = "<span>1.0× (等面积)</span><span>1.5×</span><span>2.5×</span><span>5×+</span>";
+  } else {
+    $("hmLegendTitle").textContent = "最大角变形热力图 ω (°)";
+    $("hmLegendTicks").innerHTML = "<span>0° (等角)</span><span>12°</span><span>25°</span><span>45°+</span>";
+  }
+}
+
+const MORPH_GLOBAL_IDS = new Set([
+  "eqearth", "robin", "moll", "eck4", "sinu", "vandg",
+  "webmerc", "merc", "cea", "eqc", "poly",
+]);
+
+let activeMorphRaf = null;
+function cancelProjectionMorph() {
+  if (activeMorphRaf !== null) {
+    cancelAnimationFrame(activeMorphRaf);
+    activeMorphRaf = null;
+  }
+}
+
+function projectToScreenFlat(spec, preFlat, item, conicSign, w, h) {
+  const bounds = getAnalyticalBounds(item, spec, studioState.lon0, conicSign, moonproj.project_flat_coords);
+  const [minX, minY, maxX, maxY] = bounds;
+  const padX = 12, padTop = 40, padBottom = 10;
+  const spanX = Math.max(maxX - minX, 1);
+  const spanY = Math.max(maxY - minY, 1);
+  const scale = Math.min((w - padX * 2) / spanX, (h - padTop - padBottom) / spanY);
+  const cx = w * 0.5, cy = padTop + (h - padTop - padBottom) * 0.5;
+  const midX = 0.5 * (minX + maxX), midY = 0.5 * (minY + maxY);
+  const raw = moonproj.project_flat_coords(spec, preFlat.flat);
+  const screen = new Float32Array(raw.length);
+  for (let i = 0; i + 1 < raw.length; i += 2) {
+    const x = raw[i], y = raw[i + 1];
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      screen[i] = cx + (x - midX) * scale;
+      screen[i + 1] = cy - (y - midY) * scale;
+    } else {
+      screen[i] = NaN;
+      screen[i + 1] = NaN;
+    }
+  }
+  return { screen, lens: preFlat.lens, projWidthPx: spanX * scale };
+}
+
+function drawMorphScreenPolys(ctx, sA, sB, lens, e, strokeStyle, fillOrFn, lineWidth, maxJumpPx) {
+  ctx.lineWidth = lineWidth;
+  ctx.lineJoin = "round";
+  let offset = 0;
+  const isFn = typeof fillOrFn === "function";
+  for (let r = 0; r < lens.length; r++) {
+    const count = lens[r];
+    let hasBreak = false, validCount = 0, penDown = false, prevSx = 0, prevSy = 0;
+    ctx.beginPath();
+    for (let i = 0; i < count; i++) {
+      const ax = sA[offset], ay = sA[offset + 1];
+      const bx = sB[offset], by = sB[offset + 1];
+      offset += 2;
+      if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(bx) || !Number.isFinite(by)) {
+        if (validCount > 0) hasBreak = true;
+        penDown = false;
+        continue;
+      }
+      const sx = ax + (bx - ax) * e;
+      const sy = ay + (by - ay) * e;
+      if (!penDown) { ctx.moveTo(sx, sy); penDown = true; }
+      else if (Math.hypot(sx - prevSx, sy - prevSy) > maxJumpPx) { hasBreak = true; ctx.moveTo(sx, sy); }
+      else { ctx.lineTo(sx, sy); }
+      validCount++;
+      prevSx = sx;
+      prevSy = sy;
+    }
+    if (fillOrFn && validCount >= 3 && !hasBreak) {
+      ctx.fillStyle = isFn ? fillOrFn(r) : fillOrFn;
+      ctx.fill();
+    }
+    if (strokeStyle && validCount >= 2) {
+      ctx.strokeStyle = strokeStyle;
+      ctx.stroke();
+    }
+  }
+}
+
+function startProjectionMorph(fromId, toId) {
+  cancelProjectionMorph();
+  const canvas = $("mapCanvas");
+  if (!canvas || activeTab !== "studio") { scheduleStudioRender(); return; }
+
+  const pal = MAP_THEMES[studioState.theme];
+  const isDark = studioState.theme === "dark";
+  const heatmapMode = $("heatmapMode") ? $("heatmapMode").value : "none";
+  const fromSpecObj = buildSpecForId(fromId);
+  const toSpecObj = buildSpecForId(toId);
+
+  // Case 1: True 60 FPS geometric vertex-to-vertex Morphing across global projections!
+  if (MORPH_GLOBAL_IDS.has(fromId) && MORPH_GLOBAL_IDS.has(toId)) {
+    const { ctx, w, h } = setupCanvas(canvas, null);
+    const clipId = (fromId === "webmerc" || fromId === "merc" || toId === "webmerc" || toId === "merc") ? "webmerc" : "eqearth";
+    const owned = prepareOwnedCountryPolygons(clipId, studioState.lon0, studioState.lat0, 1);
+    const countryPre = flattenPolys(owned.polys);
+    const oceanLat = clipId === "webmerc" ? 84.4 : 89.4;
+    const oceanPre = flattenPolys(buildOceanOutline(studioState.lon0, oceanLat));
+    const chinaPre = $("chkChina").checked
+      ? flattenPolys(preparePolygonsForProjection("china", clipId, studioState.lon0, studioState.lat0, 1))
+      : null;
+
+    const cA = projectToScreenFlat(fromSpecObj.spec, countryPre, fromSpecObj.item, fromSpecObj.conicSign, w, h);
+    const cB = projectToScreenFlat(toSpecObj.spec, countryPre, toSpecObj.item, toSpecObj.conicSign, w, h);
+    const oA = projectToScreenFlat(fromSpecObj.spec, oceanPre, fromSpecObj.item, fromSpecObj.conicSign, w, h);
+    const oB = projectToScreenFlat(toSpecObj.spec, oceanPre, toSpecObj.item, toSpecObj.conicSign, w, h);
+    const gA = $("chkGraticule").checked ? projectToScreenFlat(fromSpecObj.spec, GRAT_REG_FLAT, fromSpecObj.item, fromSpecObj.conicSign, w, h) : null;
+    const gB = $("chkGraticule").checked ? projectToScreenFlat(toSpecObj.spec, GRAT_REG_FLAT, toSpecObj.item, toSpecObj.conicSign, w, h) : null;
+    const chA = chinaPre ? projectToScreenFlat(fromSpecObj.spec, chinaPre, fromSpecObj.item, fromSpecObj.conicSign, w, h) : null;
+    const chB = chinaPre ? projectToScreenFlat(toSpecObj.spec, chinaPre, toSpecObj.item, toSpecObj.conicSign, w, h) : null;
+
+    const distA = heatmapMode !== "none" ? getCachedDistortionFlat(fromSpecObj.spec) : null;
+    const distB = heatmapMode !== "none" ? getCachedDistortionFlat(toSpecObj.spec) : null;
+
+    const tStart = performance.now();
+    const duration = 480;
+    const landGrad = ctx.createLinearGradient(0, 40, 0, h - 10);
+    if (isDark) {
+      landGrad.addColorStop(0, "rgba(56, 106, 152, 0.92)");
+      landGrad.addColorStop(1, "rgba(33, 69, 108, 0.92)");
+    } else {
+      landGrad.addColorStop(0, "#f7f3e3");
+      landGrad.addColorStop(1, "#e7dfc6");
+    }
+    const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, 30, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+    bgGrad.addColorStop(0, pal.canvasBg[0]);
+    bgGrad.addColorStop(1, pal.canvasBg[1]);
+    const oceanGrad = ctx.createRadialGradient(w * 0.5, h * 0.42, 20, w * 0.5, h * 0.5, Math.max(cA.projWidthPx, cB.projWidthPx) * 0.55);
+    oceanGrad.addColorStop(0, pal.oceanGrad[0]);
+    oceanGrad.addColorStop(0.7, pal.oceanGrad[1]);
+    oceanGrad.addColorStop(1, pal.oceanGrad[2]);
+
+    const step = (now) => {
+      const u = Math.min(1, (now - tStart) / duration);
+      const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+      const maxJump = (cA.projWidthPx + (cB.projWidthPx - cA.projWidthPx) * e) * 0.36;
+
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+      drawMorphScreenPolys(ctx, oA.screen, oB.screen, oA.lens, e, pal.oceanStroke, oceanGrad, 1.5, maxJump * 4);
+      if (gA && gB) {
+        drawMorphScreenPolys(ctx, gA.screen, gB.screen, gA.lens, e, pal.gratReg, null, 0.85, maxJump);
+      }
+      if (heatmapMode !== "none" && distA && distB) {
+        const fillFn = (r) => {
+          const oi = owned.owners[r];
+          if (oi < 0) return "rgba(51, 65, 85, 0.65)";
+          const sA = distortionScore(heatmapMode, distA[oi * 2], distA[oi * 2 + 1]);
+          const sB = distortionScore(heatmapMode, distB[oi * 2], distB[oi * 2 + 1]);
+          const sc = (Number.isFinite(sA) ? sA : 0) * (1 - e) + (Number.isFinite(sB) ? sB : 0) * e;
+          return heatmapRgbFromScore(sc, isDark);
+        };
+        drawMorphScreenPolys(ctx, cA.screen, cB.screen, cA.lens, e, isDark ? "rgba(15,23,42,0.72)" : "rgba(30,41,59,0.55)", fillFn, 0.75, maxJump);
+      } else {
+        drawMorphScreenPolys(ctx, cA.screen, cB.screen, cA.lens, e, pal.landStroke, landGrad, 0.78, maxJump);
+      }
+      if (chA && chB) {
+        drawMorphScreenPolys(
+          ctx, chA.screen, chB.screen, chA.lens, e,
+          heatmapMode !== "none" ? "#ffffff" : pal.chinaStroke,
+          heatmapMode !== "none" ? null : pal.chinaFill,
+          heatmapMode !== "none" ? 2.0 : 1.6,
+          maxJump,
+        );
+      }
+
+      $("hudProj").textContent = `${fromId} → ${toId} · morphing ${Math.round(u * 100)}%`;
+      if (u < 1) {
+        activeMorphRaf = requestAnimationFrame(step);
+      } else {
+        activeMorphRaf = null;
+        renderStudio();
+      }
+    };
+    activeMorphRaf = requestAnimationFrame(step);
+    return;
+  }
+
+  // Case 2: Topology-changing pair (e.g. Ortho / LAEA / Conic) -> silky 280ms cross-fade bloom!
+  const snapFrom = document.createElement("canvas");
+  snapFrom.width = canvas.width;
+  snapFrom.height = canvas.height;
+  snapFrom.getContext("2d").drawImage(canvas, 0, 0);
+
+  renderStudio();
+  const snapTo = document.createElement("canvas");
+  snapTo.width = canvas.width;
+  snapTo.height = canvas.height;
+  snapTo.getContext("2d").drawImage(canvas, 0, 0);
+
+  const ctx = canvas.getContext("2d");
+  const tStart = performance.now();
+  const duration = 280;
+  const fadeStep = (now) => {
+    const u = Math.min(1, (now - tStart) / duration);
+    const e = 1 - Math.pow(1 - u, 3);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.globalAlpha = 1 - e;
+    ctx.drawImage(snapFrom, 0, 0);
+    ctx.globalAlpha = e;
+    const sc = 0.96 + 0.04 * e;
+    const ox = (canvas.width * (1 - sc)) * 0.5;
+    const oy = (canvas.height * (1 - sc)) * 0.5;
+    ctx.drawImage(snapTo, ox, oy, canvas.width * sc, canvas.height * sc);
+    ctx.restore();
+    if (u < 1) {
+      activeMorphRaf = requestAnimationFrame(fadeStep);
+    } else {
+      activeMorphRaf = null;
+      renderStudio();
+    }
+  };
+  activeMorphRaf = requestAnimationFrame(fadeStep);
+}
+
 let renderQueued = false;
 function scheduleStudioRender() {
+  cancelProjectionMorph();
   if (renderQueued) return;
   renderQueued = true;
   requestAnimationFrame(() => {
@@ -1276,6 +1613,7 @@ function scheduleStudioRender() {
 
 function renderStudio() {
   const t0 = performance.now();
+  updateHeatmapLegend();
   const { item, spec } = currentProjSpec();
   updateDynamicParamPanels(item);
   $("activeProjStr").textContent = spec;
@@ -1304,6 +1642,7 @@ function renderStudio() {
 
 // Studio Controls
 projSelect.addEventListener("change", () => {
+  const prevProjId = studioState.projId;
   studioState.projId = projSelect.value;
   studioState.zoom = 1.0;
   studioState.panX = 0;
@@ -1319,7 +1658,11 @@ projSelect.addEventListener("change", () => {
     studioState.compareProjId = studioState.projId === "eqearth" ? "webmerc" : "eqearth";
     compareProjSelect.value = studioState.compareProjId;
   }
-  scheduleStudioRender();
+  if ($("chkMorph") && $("chkMorph").checked && prevProjId !== studioState.projId && !studioState.splitCompare) {
+    startProjectionMorph(prevProjId, studioState.projId);
+  } else {
+    scheduleStudioRender();
+  }
 });
 
 compareProjSelect.addEventListener("change", () => {
@@ -1399,7 +1742,7 @@ document.querySelectorAll(".latts-preset").forEach((btn) => {
   btn.addEventListener("click", () => { studioState.latTs = Number(btn.dataset.ts); $("latTsSlider").value = studioState.latTs; scheduleStudioRender(); });
 });
 
-for (const id of ["chkGraticule", "chkTissot", "chkChina", "chkCities", "chkGeoCircle", "geoCircleRadius"]) {
+for (const id of ["chkGraticule", "chkTissot", "chkChina", "chkCities", "chkGeoCircle", "geoCircleRadius", "heatmapMode"]) {
   $(id).addEventListener("change", scheduleStudioRender);
 }
 
@@ -1523,6 +1866,7 @@ function attachMapInteractions(canvas, getVp) {
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
   canvas.addEventListener("mousedown", (e) => {
+    cancelProjectionMorph();
     dragMoved = false;
     if (studioState.dragMode === "measure" && !e.shiftKey && e.button === 0) return;
     dragging = true;
@@ -1542,7 +1886,16 @@ function attachMapInteractions(canvas, getVp) {
     if (geo) {
       const ns = geo.lat >= 0 ? "N" : "S", ew = geo.lon >= 0 ? "E" : "W";
       const hit = findCountryAtLonLat(geo.lon, geo.lat);
-      $("hudHover").textContent = `${hit ? `🏳️ ${hit.zh} (${hit.code})` : "🌊 海洋"} · ${Math.abs(geo.lon).toFixed(2)}°${ew}, ${Math.abs(geo.lat).toFixed(2)}°${ns}`;
+      let distNote = "";
+      const hm = $("heatmapMode") ? $("heatmapMode").value : "none";
+      if (hm !== "none" && hit && typeof hit._idx === "number") {
+        const df = getCachedDistortionFlat(vp.spec);
+        const s = df[hit._idx * 2], om = df[hit._idx * 2 + 1];
+        if (Number.isFinite(s) && Number.isFinite(om)) {
+          distNote = ` · s=${s.toFixed(2)}× · ω=${om.toFixed(1)}°`;
+        }
+      }
+      $("hudHover").textContent = `${hit ? `🏳️ ${hit.zh} (${hit.code})` : "🌊 海洋"}${distNote} · ${Math.abs(geo.lon).toFixed(2)}°${ew}, ${Math.abs(geo.lat).toFixed(2)}°${ns}`;
       if (hit !== studioState.hoveredFeature) { studioState.hoveredFeature = hit; scheduleStudioRender(); }
     } else {
       $("hudHover").textContent = "拖拽平滑旋转 · Shift/平移拖动 · 滚轮对准光标缩放";
@@ -2663,7 +3016,7 @@ async function ensureWasmBackend() {
       if (resEntry && resEntry.decodedBodySize > 0) jsBytes = resEntry.decodedBodySize;
     } catch (_) {}
     try {
-      const resp = await fetch("./vendor/moonproj.wasm?v=20261224d");
+      const resp = await fetch("./vendor/moonproj.wasm?v=20261224e");
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const buf = await resp.arrayBuffer();
       const { instance } = await WebAssembly.instantiate(buf, {});

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>moonproj — Pure MoonBit 3D Globe &amp; Geodesy Studio</title>
-  <link rel="stylesheet" href="./styles.css?v=20261224d" />
+  <link rel="stylesheet" href="./styles.css?v=20261224e" />
 </head>
 <body class="viewport-locked">
   <header class="topbar">
@@ -166,6 +166,17 @@
                 <option value="5000">5,000 km</option>
               </select>
             </label>
+            <label class="toggle-item" style="grid-column: span 2; justify-content: space-between;">
+              <span>🔥 225国热力图</span>
+              <select id="heatmapMode" style="width:auto;padding:2px 6px;font-size:11px;">
+                <option value="none">关闭</option>
+                <option value="area">面积变形 |log₂(s)|</option>
+                <option value="angle">角变形 ω (°)</option>
+              </select>
+            </label>
+            <label class="toggle-item" style="grid-column: span 2;">
+              <input type="checkbox" id="chkMorph" checked /> ✨ 投影切换平滑形变 (Morphing)
+            </label>
           </div>
 
           <div class="section-label">3. 探测城市</div>
@@ -199,6 +210,13 @@
                 <button class="tool-pill" id="modeMeasure" title="连续点击测算多段测地里程与圈地椭球面积">📏 测距</button>
                 <button class="tool-pill" id="btnSplitCompare" title="开启左右双投影同屏对比">⚖️ 双图</button>
                 <button class="tool-pill" id="btnExportPng" title="导出 2x 高清 PNG 海报">📷 PNG</button>
+              </div>
+              <div class="heatmap-legend" id="heatmapLegend" style="display:none;">
+                <div class="hm-title" id="hmLegendTitle">面积变形热力图 |log₂(s)|</div>
+                <div class="hm-bar"></div>
+                <div class="hm-ticks" id="hmLegendTicks">
+                  <span>1.0×</span><span>1.5×</span><span>2.5×</span><span>5×+</span>
+                </div>
               </div>
             </div>
 
@@ -761,6 +779,6 @@
     </section>
   </main>
 
-  <script type="module" src="./app.js?v=20261224d"></script>
+  <script type="module" src="./app.js?v=20261224e"></script>
 </body>
 </html>

@@ -355,6 +355,52 @@ pub fn compute_distortion_json(
 }
 
 ///|
+/// Zero-JSON batch Tissot distortion evaluator for global 225-country heatmap coloring.
+/// Accepts flat `[lon0, lat0, ...]` (`FixedArray[Double]`) and returns flat
+/// `[areal_scale_0, max_angular_distortion_deg_0, ...]` (`NaN` when out-of-domain).
+#export_name("compute_distortion_flat")
+pub fn compute_distortion_flat(
+  crs_spec : String,
+  flat_lonlat : FixedArray[Double],
+) -> FixedArray[Double] {
+  let n = flat_lonlat.length()
+  let nan = 0.0 / 0.0
+  let out : FixedArray[Double] = FixedArray::make(n, nan)
+  let crs : @moonproj.CRS? = Some(@moonproj.CRS::from_str(crs_spec)) catch {
+    _ => None
+  }
+  match crs {
+    None => out
+    Some(c) => {
+      let mut i = 0
+      while i + 1 < n {
+        let lon = flat_lonlat[i]
+        let lat = flat_lonlat[i + 1]
+        if !lon.is_nan() && !lat.is_nan() && lat >= -89.5 && lat <= 89.5 {
+          let f : @distortion.DistortionFactors? = Some(
+            @distortion.compute_factors(c.params, lon, lat),
+          ) catch {
+            _ => None
+          }
+          match f {
+            Some(df) if !df.areal_scale.is_nan() &&
+              !df.areal_scale.is_inf() &&
+              !df.max_angular_distortion_deg.is_nan() &&
+              !df.max_angular_distortion_deg.is_inf() => {
+              out[i] = df.areal_scale
+              out[i + 1] = df.max_angular_distortion_deg
+            }
+            _ => ()
+          }
+        }
+        i = i + 2
+      }
+      out
+    }
+  }
+}
+
+///|
 /// Sample a global grid of Tissot indicatrix ellipses (every 30 deg lon x 30 deg lat)
 /// for direct overlay visualization in the browser Playground.
 #export_name("sample_tissot_grid_json")
