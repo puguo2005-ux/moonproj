@@ -65,11 +65,42 @@ test "one-shot transform helper supports mixed EPSG and PROJ strings" {
 }
 
 ///|
-test "CRS::from_str and to_wkt1 end-to-end projection equivalence" {
+test "CRS::from_str and to_wkt1/to_wkt2/to_projjson end-to-end equivalence" {
   let crs_epsg = @moonproj.CRS::from_epsg(4527)
   let wkt1 = crs_epsg.to_wkt1(name="CGCS2000_GK_39")
+  let wkt2 = crs_epsg.to_wkt2(name="CGCS2000_GK_39")
+  let pjson = crs_epsg.to_projjson(name="CGCS2000_GK_39")
   let p1 = @moonproj.transform("EPSG:4326", "EPSG:4527", 116.3974, 39.9093)
   let p2 = @moonproj.transform("EPSG:4326", wkt1, 116.3974, 39.9093)
+  let p3 = @moonproj.transform("EPSG:4326", wkt2, 116.3974, 39.9093)
+  let p4 = @moonproj.transform("EPSG:4326", pjson, 116.3974, 39.9093)
   assert_true((p1.x - p2.x).abs() < 1.0e-6)
   assert_true((p1.y - p2.y).abs() < 1.0e-6)
+  assert_true((p1.x - p3.x).abs() < 1.0e-6)
+  assert_true((p1.y - p3.y).abs() < 1.0e-6)
+  assert_true((p1.x - p4.x).abs() < 1.0e-6)
+  assert_true((p1.y - p4.y).abs() < 1.0e-6)
+}
+
+///|
+test "Extended national EPSG grids (France 2154, Japan 6677, Hong Kong 2326, Taiwan 3826, Korea 5179)" {
+  let cases = [
+    (2154, 2.3522, 48.8566), // Paris Lambert-93
+    (6677, 139.6917, 35.6895), // Tokyo JGD2011 Zone IX
+    (2326, 114.1694, 22.3193), // Hong Kong 1980 Grid
+    (3826, 121.5654, 25.033), // Taipei TWD97 TM2
+    (5179, 126.978, 37.5665), // Seoul Korea 2000
+    (7856, 151.2093, -33.8688), // Sydney GDA2020 MGA56
+    (25832, 10.0, 52.0), // Germany ETRS89 UTM32N
+  ]
+  for i = 0; i < cases.length(); i = i + 1 {
+    let (epsg, lon, lat) = cases[i]
+    let tf = @moonproj.Transformer::from_epsg(4326, epsg)
+    let xy = tf.forward(lon, lat)
+    let back = tf.inverse(xy.x, xy.y)
+    // 2D cross-ellipsoid (EPSG:2326 uses International 1924 vs WGS84) drops height h
+    let tol = if epsg == 2326 { 1.0e-5 } else { 1.0e-9 }
+    assert_true((back.x - lon).abs() < tol)
+    assert_true((back.y - lat).abs() < tol)
+  }
 }

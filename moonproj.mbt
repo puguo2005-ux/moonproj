@@ -37,12 +37,50 @@ pub fn CRS::to_wkt1(self : CRS, name? : String) -> String {
 }
 
 ///|
-/// Construct a `CRS` from an EPSG string (`"EPSG:4326"`), a PROJ string (`"+proj=..."`),
-/// or a WKT1 string (`"GEOGCS[...]"`, `"PROJCS[...]"`).
+/// Construct a `CRS` from an ISO 19162:2019 WKT2 string (`GEOGCRS[...]` or `PROJCRS[...]`).
+pub fn CRS::from_wkt2(wkt2_str : String) -> CRS raise @types.ProjError {
+  let params = @wkt.parse_wkt2(wkt2_str)
+  let projection = @projections.Projection::from_params(params)
+  { params, projection, }
+}
+
+///|
+/// Serialize this `CRS` into an ISO 19162:2019 WKT2 string.
+pub fn CRS::to_wkt2(self : CRS, name? : String) -> String {
+  @wkt.to_wkt2(self.params, name?)
+}
+
+///|
+/// Construct a `CRS` from an OGC PROJJSON string.
+pub fn CRS::from_projjson(json_str : String) -> CRS raise @types.ProjError {
+  let params = @wkt.parse_projjson(json_str)
+  let projection = @projections.Projection::from_params(params)
+  { params, projection, }
+}
+
+///|
+/// Serialize this `CRS` into an OGC PROJJSON string.
+pub fn CRS::to_projjson(self : CRS, name? : String, indent? : Int32) -> String {
+  @wkt.to_projjson_string(self.params, name?, indent?)
+}
+
+///|
+/// Construct a `CRS` from any supported specification format:
+/// EPSG (`"EPSG:4326"`, `"4548"`), PROJ (`"+proj=..."`),
+/// WKT1 (`"GEOGCS[...]"`, `"PROJCS[...]"`),
+/// WKT2 (`"GEOGCRS[...]"`, `"PROJCRS[...]"`), or PROJJSON (`"{...}"`).
 pub fn CRS::from_str(spec : String) -> CRS raise @types.ProjError {
   let trimmed = spec.trim().to_owned()
   if trimmed.has_prefix("+") {
     CRS::from_proj(trimmed)
+  } else if trimmed.has_prefix("{") {
+    CRS::from_projjson(trimmed)
+  } else if trimmed.has_prefix("PROJCRS") ||
+    trimmed.has_prefix("GEOGCRS") ||
+    trimmed.has_prefix("GEODCRS") ||
+    trimmed.has_prefix("projcrs") ||
+    trimmed.has_prefix("geogcrs") {
+    CRS::from_wkt2(trimmed)
   } else if trimmed.has_prefix("PROJCS") ||
     trimmed.has_prefix("GEOGCS") ||
     trimmed.has_prefix("projcs") ||

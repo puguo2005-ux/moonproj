@@ -3,6 +3,7 @@ package "puguo2005-ux/moonproj/wkt"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "puguo2005-ux/moonproj/parser",
   "puguo2005-ux/moonproj/types",
 }
@@ -14,11 +15,21 @@ pub fn find_children(WktNode, String) -> Array[WktNode]
 
 pub fn first_str(WktNode) -> String?
 
+pub fn parse_projjson(String) -> @parser.ProjParams raise @types.ProjError
+
 pub fn parse_wkt1(String) -> @parser.ProjParams raise @types.ProjError
+
+pub fn parse_wkt2(String) -> @parser.ProjParams raise @types.ProjError
 
 pub fn parse_wkt_ast(String) -> WktNode raise @types.ProjError
 
+pub fn to_projjson(@parser.ProjParams, name? : String) -> @json.Json
+
+pub fn to_projjson_string(@parser.ProjParams, name? : String, indent? : Int32) -> String
+
 pub fn to_wkt1(@parser.ProjParams, name? : String) -> String
+
+pub fn to_wkt2(@parser.ProjParams, name? : String) -> String
 
 // Errors
 
