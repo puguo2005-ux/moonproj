@@ -1,0 +1,58 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "puguo2005-ux/moonproj/grid"
+
+import {
+  "moonbitlang/core/debug",
+  "puguo2005-ux/moonproj/types",
+}
+
+// Values
+pub fn geohash_decode(String) -> GridBBox raise @types.ProjError
+
+pub fn geohash_encode(Double, Double, precision? : Int32) -> String raise @types.ProjError
+
+pub fn geohash_neighbors(String) -> Array[String] raise @types.ProjError
+
+pub fn lonlat_to_tile(Double, Double, Int32) -> TileXYZ raise @types.ProjError
+
+pub fn maidenhead_decode(String) -> GridBBox raise @types.ProjError
+
+pub fn maidenhead_encode(Double, Double, precision? : Int32) -> String raise @types.ProjError
+
+pub fn mgrs_decode(String) -> @types.Coord2D raise @types.ProjError
+
+pub fn mgrs_encode(Double, Double, precision? : Int32) -> String raise @types.ProjError
+
+pub fn olc_decode(String) -> GridBBox raise @types.ProjError
+
+pub fn olc_encode(Double, Double, code_len? : Int32) -> String raise @types.ProjError
+
+pub fn quadkey_to_tile(String) -> TileXYZ raise @types.ProjError
+
+pub fn tile_to_bbox(TileXYZ) -> GridBBox
+
+pub fn tile_to_quadkey(TileXYZ) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct GridBBox {
+  min_lon : Double
+  min_lat : Double
+  max_lon : Double
+  max_lat : Double
+  center_lon : Double
+  center_lat : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TileXYZ {
+  z : Int32
+  x : Int32
+  y : Int32
+}
+
+// Type aliases
+
+// Traits
