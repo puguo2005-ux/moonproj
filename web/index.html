@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>moonproj — Pure MoonBit 3D Globe &amp; Geodesy Studio</title>
-  <link rel="stylesheet" href="./styles.css?v=20261224c" />
+  <link rel="stylesheet" href="./styles.css?v=20261224d" />
 </head>
 <body class="viewport-locked">
   <header class="topbar">
@@ -19,7 +19,7 @@
     <nav class="nav-tabs" role="tablist">
       <button class="tab-btn active" data-tab="globe">🌍 3D 地球仪</button>
       <button class="tab-btn" data-tab="studio">🗺️ 21 投影实验室</button>
-      <button class="tab-btn" data-tab="routes">✈️ 航线 &amp; GeoJSON</button>
+      <button class="tab-btn" data-tab="routes">✈️ 航线 &amp; 矢量格式</button>
       <button class="tab-btn" data-tab="workbench">🧭 工程工作台</button>
       <button class="tab-btn" data-tab="bench">⚡ 性能跑分</button>
     </nav>
@@ -250,9 +250,17 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 2: ROUTES & GEOJSON ==================== -->
+    <!-- ==================== TAB 2: ROUTES & MULTI-FORMAT VECTOR STUDIO ==================== -->
     <section id="tab-routes" class="tab-panel main-centered">
-      <div class="card" style="margin-bottom:18px;">
+      <div class="subtab-bar" role="tablist">
+        <button class="subtab-btn active" data-rt="route">✈️ 全球测地航线规划</button>
+        <button class="subtab-btn" data-rt="vector">🛰️ GPX / KML / Shapefile 矢量工作室</button>
+        <button class="subtab-btn" data-rt="geojson">📦 GeoJSON 重投影与面积审计</button>
+      </div>
+
+      <!-- Sub-Pane A: Geodesic vs Rhumb Route Planner -->
+      <div class="rt-pane active" id="rt-pane-route">
+      <div class="card">
         <h2 class="card-title">
           <span>椭球测地线 (Geodesic) vs 恒向线 (Rhumb Line) 全球自由航线规划</span>
           <div class="btn-row">
@@ -305,7 +313,121 @@
           <div class="metric-tile"><div class="k">出发方位角 (测地 / 恒向)</div><div class="v" id="rAzi">--</div></div>
         </div>
       </div>
+      </div>
 
+      <!-- Sub-Pane B: Pure MoonBit GPX / KML / Shapefile (.shp + .prj) Studio -->
+      <div class="rt-pane" id="rt-pane-vector">
+        <div class="card">
+          <h2 class="card-title">
+            <span>🛰️ 纯 MoonBit 多格式矢量工作室：GPX 1.1 / KML 2.2 / ESRI Shapefile (.shp + .prj)</span>
+            <div class="btn-row">
+              <button class="btn vec-sample" data-vs="gpx_hike">🥾 GPX 样例: 北京徒步 (含海拔+火星纠偏)</button>
+              <button class="btn vec-sample" data-vs="kml_corridor">🌏 KML 样例: 长三角走廊+测区</button>
+              <button class="btn vec-sample" data-vs="shp_cgcs">🗺️ 二进制 .shp + .prj: CGCS2000 地块</button>
+            </div>
+          </h2>
+
+          <div class="two-col">
+            <div>
+              <div class="dropzone" id="vecDropzone">
+                📂 拖拽本地 <strong>.gpx</strong> / <strong>.kml</strong> / <strong>.shp + .prj</strong> 文件到此处（支持同时拖入 .shp 和 .prj），或点击选择文件
+              </div>
+              <input type="file" id="vecFileInput" accept=".gpx,.kml,.xml,.shp,.prj" multiple style="display:none;" />
+
+              <div class="inline-3" style="margin-bottom:10px;">
+                <div class="field" style="margin-bottom:0;">
+                  <label><span>输入格式</span></label>
+                  <select id="vecInFormat">
+                    <option value="gpx">GPX 1.1 XML (.gpx)</option>
+                    <option value="kml">OGC KML 2.2 (.kml)</option>
+                    <option value="shp_base64">ESRI Shapefile 二进制 (.shp + .prj)</option>
+                    <option value="demo_shp_cgcs2000">内置实测二进制 .shp + .prj (CGCS2000)</option>
+                  </select>
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label><span>源 CRS</span></label>
+                  <input type="text" id="vecSrcCrs" value="auto" placeholder="auto（读取 .prj 或 WGS84）" />
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label><span>中国坐标系纠偏</span></label>
+                  <select id="vecChinaMode">
+                    <option value="none">不处理 (保持原坐标系)</option>
+                    <option value="gcj02_to_wgs84">GCJ-02 → WGS84 (高德/腾讯纠偏)</option>
+                    <option value="bd09_to_wgs84">BD-09 → WGS84 (百度纠偏)</option>
+                    <option value="wgs84_to_gcj02">WGS84 → GCJ-02 (火星加密)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="inline-2" style="margin-bottom:10px;">
+                <div class="field" style="margin-bottom:0;">
+                  <label><span>目标导出 CRS</span></label>
+                  <select id="vecDstCrs">
+                    <option value="EPSG:4326">EPSG:4326 (WGS84 经纬度)</option>
+                    <option value="EPSG:4527">EPSG:4527 (CGCS2000 3° 高斯-克吕格 39带)</option>
+                    <option value="EPSG:32650">EPSG:32650 (WGS84 / UTM Zone 50N)</option>
+                    <option value="EPSG:3857">EPSG:3857 (WebMercator 平面米)</option>
+                    <option value="+proj=aea +lat_1=25 +lat_2=47 +lat_0=0 +lon_0=105 +ellps=GRS80 +units=m">China Albers 等面积圆锥</option>
+                  </select>
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label><span>目标导出格式</span></label>
+                  <select id="vecOutFormat">
+                    <option value="geojson">RFC 7946 GeoJSON (.geojson)</option>
+                    <option value="gpx">GPX 1.1 轨迹文件 (.gpx)</option>
+                    <option value="kml">OGC KML 2.2 Google Earth (.kml)</option>
+                    <option value="shp_base64">ESRI Shapefile 二进制 (.shp + .prj)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field" id="vecTextField">
+                <label><span>源文件内容（GPX / KML 源码，或 .shp 二进制摘要）</span><span class="mono muted" id="vecFileMeta">--</span></label>
+                <textarea id="vecInput" rows="8"></textarea>
+              </div>
+              <div class="field" id="vecPrjField" style="display:none;">
+                <label><span>伴随 .prj (ESRI WKT1 坐标系定义)</span></label>
+                <textarea id="vecPrjInput" rows="3" placeholder="可粘贴或拖入 .prj 文件内容；留空默认 EPSG:4326"></textarea>
+              </div>
+
+              <div class="btn-row">
+                <button class="btn btn-primary" id="btnVecRun">⚡ 纯 MoonBit 解析与转换</button>
+                <button class="btn" id="btnVecDownload">⬇ 下载转换结果</button>
+                <button class="btn" id="btnVecDownloadPrj" style="display:none;">⬇ 下载配套 .prj</button>
+                <button class="btn copy-btn" data-copy="vecOutput">📋 复制输出</button>
+              </div>
+              <div id="vecError"></div>
+            </div>
+
+            <div>
+              <div class="canvas-wrap" style="margin-bottom:10px;">
+                <canvas id="vecCanvas" height="320"></canvas>
+                <div class="canvas-hud" style="right:12px;">
+                  <span class="hud-chip" id="vecHudTitle">矢量几何与轨迹实时预览</span>
+                  <span class="hud-chip" id="vecHudGhost" style="display:none;color:#fb7185;">╌╌ 虚线: 纠偏前火星轨迹 · ━━ 实线: 纠偏后 WGS84</span>
+                </div>
+              </div>
+
+              <div class="probe-bar cols-4" style="margin-bottom:10px;">
+                <div class="metric-tile"><div class="k">识别格式 / 源 CRS</div><div class="v cyan" id="vFmtCrs" style="font-size:11.5px;">--</div></div>
+                <div class="metric-tile"><div class="k">要素 / 顶点数</div><div class="v" id="vCounts">--</div></div>
+                <div class="metric-tile"><div class="k">WGS84 椭球里程 / 面积</div><div class="v emerald" id="vLenArea" style="font-size:11.5px;">--</div></div>
+                <div class="metric-tile"><div class="k">海拔范围 / 累计爬升</div><div class="v amber" id="vEle" style="font-size:11.5px;">--</div></div>
+              </div>
+
+              <div id="vecFeaturePills" class="btn-row" style="margin-bottom:8px;"></div>
+
+              <div class="field" style="margin-bottom:0;">
+                <label><span>转换输出结果预览</span><span class="mono muted" id="vecOutMeta">--</span></label>
+                <textarea id="vecOutput" rows="7" readonly></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-Pane C: GeoJSON Reprojector -->
+      <div class="rt-pane" id="rt-pane-geojson">
       <div class="card">
         <h2 class="card-title">
           <span>RFC 7946 GeoJSON 重投影 + 边加密防失真 + 面积失真审计</span>
@@ -365,6 +487,7 @@
             </div>
           </div>
         </div>
+      </div>
       </div>
     </section>
 
@@ -638,6 +761,6 @@
     </section>
   </main>
 
-  <script type="module" src="./app.js?v=20261224c"></script>
+  <script type="module" src="./app.js?v=20261224d"></script>
 </body>
 </html>

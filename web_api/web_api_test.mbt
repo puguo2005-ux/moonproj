@@ -83,4 +83,11 @@ test "web_api geodesic circle, polygon metrics, EPSG search, DMS, China shift, a
     let acc = @web_api.benchmark_case(cid, 50)
     assert_true(!acc.is_nan() && !acc.is_inf() && acc != -1.0)
   }
+
+  let shp_demo = @web_api.convert_vector_json(
+    "demo_shp_cgcs2000", "", "", "auto", "EPSG:4326", "none", "geojson",
+  )
+  assert_true(shp_demo.contains("\"ok\":true"))
+  assert_true(shp_demo.contains("\"format\":\"Shapefile\""))
+  assert_true(shp_demo.contains("\"area_km2\":"))
 }

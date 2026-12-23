@@ -1,0 +1,82 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "puguo2005-ux/moonproj/formats"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "puguo2005-ux/moonproj/types",
+}
+
+// Values
+pub fn decode_base64(String) -> Bytes raise @types.ProjError
+
+pub fn encode_base64(Bytes) -> String
+
+pub fn parse_gpx(String) -> VectorDataset raise @types.ProjError
+
+pub fn parse_kml(String) -> VectorDataset raise @types.ProjError
+
+pub fn parse_shapefile(Bytes, prj_wkt? : String) -> VectorDataset raise @types.ProjError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct VecFeature {
+  name : String
+  kind : String
+  geometry : VecGeometry
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VecGeometry {
+  Point(VecPoint)
+  MultiPoint(Array[VecPoint])
+  LineString(Array[VecPoint])
+  MultiLineString(Array[Array[VecPoint]])
+  Polygon(Array[Array[VecPoint]])
+  MultiPolygon(Array[Array[Array[VecPoint]]])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VecPoint {
+  x : Double
+  y : Double
+  z : Double?
+}
+pub fn VecPoint::new(Double, Double, z? : Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VectorDataset {
+  format : String
+  crs_hint : String
+  features : Array[VecFeature]
+}
+pub fn VectorDataset::apply_china_transform(Self, String) -> Self raise @types.ProjError
+pub fn VectorDataset::stats(Self, is_geographic? : Bool) -> VectorStats
+pub fn VectorDataset::to_geojson(Self) -> @json.Json
+pub fn VectorDataset::to_geojson_string(Self) -> String
+pub fn VectorDataset::to_gpx_string(Self) -> String
+pub fn VectorDataset::to_kml_string(Self) -> String
+pub fn VectorDataset::to_shapefile_bytes(Self) -> Bytes raise @types.ProjError
+pub fn VectorDataset::transform(Self, String, String) -> Self raise @types.ProjError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VectorStats {
+  feature_count : Int32
+  vertex_count : Int32
+  min_x : Double
+  min_y : Double
+  max_x : Double
+  max_y : Double
+  length_km : Double
+  area_km2 : Double
+  has_elevation : Bool
+  min_ele : Double
+  max_ele : Double
+  elev_gain_m : Double
+}
+
+// Type aliases
+
+// Traits

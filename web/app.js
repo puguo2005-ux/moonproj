@@ -1,4 +1,4 @@
-import * as moonproj from "./vendor/moonproj.js?v=20261224c";
+import * as moonproj from "./vendor/moonproj.js?v=20261224d";
 import {
   NE_FEATURES,
   MAJOR_CITIES,
@@ -139,7 +139,7 @@ try {
   const probe = parseRes(moonproj.transform_point_json("EPSG:4326", "EPSG:32650", 116.3974, 39.9093));
   const cat = parseRes(moonproj.search_epsg_json("", 1));
   const totalEpsg = cat.ok ? cat.total_catalog : 448;
-  statusEl.textContent = probe.ok ? "MoonBit · 213 Tests ✓" : "Engine Error";
+  statusEl.textContent = probe.ok ? "MoonBit · 216 Tests ✓" : "Engine Error";
   if ($("epsgCatalogBadge")) $("epsgCatalogBadge").textContent = `${totalEpsg} EPSG Built-in`;
 } catch (err) {
   statusEl.textContent = "Load Failed";
@@ -159,6 +159,7 @@ function switchTab(target) {
   if (target === "studio") requestAnimationFrame(() => scheduleStudioRender());
   if (target === "routes") {
     renderRoute();
+    runVectorConvert();
     runGeoJson();
   }
   if (target === "bench" && !benchHasRun) {
@@ -173,11 +174,22 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
 $("brandHome").addEventListener("click", () => switchTab("globe"));
 
 function switchWbSubtab(pane) {
-  document.querySelectorAll(".subtab-btn").forEach((b) => b.classList.toggle("active", b.dataset.wb === pane));
+  document.querySelectorAll(".subtab-btn[data-wb]").forEach((b) => b.classList.toggle("active", b.dataset.wb === pane));
   document.querySelectorAll(".wb-pane").forEach((p) => p.classList.toggle("active", p.id === `wb-pane-${pane}`));
 }
-document.querySelectorAll(".subtab-btn").forEach((btn) => {
+document.querySelectorAll(".subtab-btn[data-wb]").forEach((btn) => {
   btn.addEventListener("click", () => switchWbSubtab(btn.dataset.wb));
+});
+
+function switchRtSubtab(pane) {
+  document.querySelectorAll(".subtab-btn[data-rt]").forEach((b) => b.classList.toggle("active", b.dataset.rt === pane));
+  document.querySelectorAll(".rt-pane").forEach((p) => p.classList.toggle("active", p.id === `rt-pane-${pane}`));
+  if (pane === "route") requestAnimationFrame(renderRoute);
+  if (pane === "vector") requestAnimationFrame(runVectorConvert);
+  if (pane === "geojson") requestAnimationFrame(runGeoJson);
+}
+document.querySelectorAll(".subtab-btn[data-rt]").forEach((btn) => {
+  btn.addEventListener("click", () => switchRtSubtab(btn.dataset.rt));
 });
 
 // ==================== ZERO-JSON CANVAS HELPERS ====================
@@ -2195,6 +2207,447 @@ dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.clas
 dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
 dropzone.addEventListener("drop", (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); const f = e.dataTransfer.files[0]; if (f) f.text().then((t) => { $("gjInput").value = t; runGeoJson(); }); });
 
+// ==================== TAB 2B: PURE MOONBIT GPX / KML / SHAPEFILE (.shp + .prj) STUDIO ====================
+const VECTOR_SAMPLES = {
+  gpx_hike: {
+    format: "gpx",
+    srcCrs: "auto",
+    chinaMode: "gcj02_to_wgs84",
+    dstCrs: "EPSG:4326",
+    outFormat: "geojson",
+    prj: "",
+    text: `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Gaode-Track-Export" xmlns="http://www.topografix.com/GPX/1/1">
+  <wpt lat="39.9924" lon="116.1972"><ele>118</ele><name>香山公园东门 (GCJ-02)</name></wpt>
+  <wpt lat="39.9958" lon="116.1856"><ele>557</ele><name>香炉峰鬼见愁 (GCJ-02)</name></wpt>
+  <wpt lat="39.9588" lon="116.1825"><ele>245</ele><name>八大处宝珠洞 (GCJ-02)</name></wpt>
+  <trk>
+    <name>香山—打鹰洼—八大处经典拉练环线</name>
+    <trkseg>
+      <trkpt lat="39.9924" lon="116.1972"><ele>118</ele></trkpt>
+      <trkpt lat="39.9942" lon="116.1918"><ele>276</ele></trkpt>
+      <trkpt lat="39.9958" lon="116.1856"><ele>557</ele></trkpt>
+      <trkpt lat="39.9896" lon="116.1788"><ele>492</ele></trkpt>
+      <trkpt lat="39.9815" lon="116.1746"><ele>535</ele></trkpt>
+      <trkpt lat="39.9722" lon="116.1764"><ele>438</ele></trkpt>
+      <trkpt lat="39.9645" lon="116.1802"><ele>340</ele></trkpt>
+      <trkpt lat="39.9588" lon="116.1825"><ele>245</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>`,
+  },
+  kml_corridor: {
+    format: "kml",
+    srcCrs: "auto",
+    chinaMode: "none",
+    dstCrs: "EPSG:4527",
+    outFormat: "geojson",
+    prj: "",
+    text: `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>长三角城际通道与测区</name>
+    <Placemark>
+      <name>上海虹桥枢纽</name>
+      <Point><coordinates>121.3204,31.1941,12</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>南京南站</name>
+      <Point><coordinates>118.7978,31.9693,26</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>沪宁高铁走廊</name>
+      <LineString>
+        <coordinates>
+          121.3204,31.1941,12 120.6195,31.3296,14 120.3055,31.5747,16
+          119.9741,31.8112,18 119.4528,32.1879,22 118.7978,31.9693,26
+        </coordinates>
+      </LineString>
+    </Placemark>
+    <Placemark>
+      <name>太湖流域重点测区</name>
+      <Polygon>
+        <outerBoundaryIs><LinearRing><coordinates>
+          119.85,30.90,0 120.70,30.90,0 120.70,31.55,0 119.85,31.55,0 119.85,30.90,0
+        </coordinates></LinearRing></outerBoundaryIs>
+      </Polygon>
+    </Placemark>
+  </Document>
+</kml>`,
+  },
+  shp_cgcs: {
+    format: "demo_shp_cgcs2000",
+    srcCrs: "auto",
+    chinaMode: "none",
+    dstCrs: "EPSG:4326",
+    outFormat: "geojson",
+    prj: "",
+    text: "[内置实测模式] 纯 MoonBit 将实时合成标准 ESRI 二进制 .shp（CGCS2000 3° 高斯-克吕格 39 带平面米坐标）+ WKT1 .prj 文件，再用纯 MoonBit 二进制解析器完整读回并自动重投影！",
+  },
+};
+
+let vecUploadedShpB64 = "";
+let vecLastResult = null;
+
+function arrayBufferToBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function base64ToUint8Array(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function updateVecFieldsVisibility() {
+  const fmt = $("vecInFormat").value;
+  $("vecPrjField").style.display = (fmt === "shp_base64" || fmt === "demo_shp_cgcs2000") ? "block" : "none";
+}
+
+function drawVectorPreview(wgsGeoJson, ghostGeoJson) {
+  const canvas = $("vecCanvas");
+  const { ctx, w, h } = setupCanvas(canvas, 320);
+  const bg = ctx.createRadialGradient(w * 0.5, h * 0.45, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+  bg.addColorStop(0, "#0e2242");
+  bg.addColorStop(1, "#040a16");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const polys = [], lines = [], pts = [], labels = [], elevations = [];
+  const collect = (fc, targetPolys, targetLines, targetPts, collectMeta) => {
+    if (!fc || !fc.features) return;
+    for (const f of fc.features) {
+      const g = f.geometry;
+      if (!g) continue;
+      const name = (f.properties && f.properties.name) || "";
+      if (g.type === "Point") {
+        targetPts.push(g.coordinates);
+        if (collectMeta) labels.push({ pt: g.coordinates, name });
+      } else if (g.type === "MultiPoint") {
+        for (const c of g.coordinates) targetPts.push(c);
+      } else if (g.type === "LineString") {
+        targetLines.push(g.coordinates);
+        if (collectMeta) {
+          for (const c of g.coordinates) if (c.length >= 3 && Number.isFinite(c[2])) elevations.push(c[2]);
+          if (g.coordinates.length > 0) labels.push({ pt: g.coordinates[Math.floor(g.coordinates.length / 2)], name });
+        }
+      } else if (g.type === "MultiLineString") {
+        for (const ln of g.coordinates) {
+          targetLines.push(ln);
+          if (collectMeta) for (const c of ln) if (c.length >= 3 && Number.isFinite(c[2])) elevations.push(c[2]);
+        }
+      } else if (g.type === "Polygon") {
+        for (const ring of g.coordinates) targetPolys.push(ring);
+        if (collectMeta && g.coordinates[0] && g.coordinates[0].length > 0) {
+          let sx = 0, sy = 0;
+          for (const c of g.coordinates[0]) { sx += c[0]; sy += c[1]; }
+          labels.push({ pt: [sx / g.coordinates[0].length, sy / g.coordinates[0].length], name });
+        }
+      } else if (g.type === "MultiPolygon") {
+        for (const p of g.coordinates) for (const ring of p) targetPolys.push(ring);
+      }
+    }
+  };
+
+  collect(wgsGeoJson, polys, lines, pts, true);
+  const gPolys = [], gLines = [], gPts = [];
+  if (ghostGeoJson) collect(ghostGeoJson, gPolys, gLines, gPts, false);
+
+  const allPts = [];
+  for (const r of polys.concat(lines, gPolys, gLines)) for (const c of r) allPts.push(c);
+  for (const c of pts.concat(gPts)) allPts.push(c);
+  if (allPts.length === 0) return;
+
+  let minLon = Infinity, minLat = Infinity, maxLon = -Infinity, maxLat = -Infinity;
+  for (const c of allPts) {
+    if (c[0] < minLon) minLon = c[0];
+    if (c[1] < minLat) minLat = c[1];
+    if (c[0] > maxLon) maxLon = c[0];
+    if (c[1] > maxLat) maxLat = c[1];
+  }
+  const midLat = 0.5 * (minLat + maxLat);
+  const cosLat = Math.max(Math.cos((midLat * Math.PI) / 180), 0.15);
+  const spanLon = Math.max((maxLon - minLon) * cosLat, 0.008);
+  const spanLat = Math.max(maxLat - minLat, 0.008);
+  const padX = 48, padTop = 50, padBottom = 26;
+  const scale = Math.min((w - padX * 2) / spanLon, (h - padTop - padBottom) / spanLat) * 0.88;
+  const cx = w * 0.5, cy = padTop + (h - padTop - padBottom) * 0.5;
+  const midLon = 0.5 * (minLon + maxLon);
+  const toScreen = (lon, lat) => [cx + (lon - midLon) * cosLat * scale, cy - (lat - midLat) * scale];
+
+  // Subtle coordinate grid lines
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 6; i++) {
+    const gx = (w * i) / 6;
+    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+  }
+  for (let i = 1; i < 4; i++) {
+    const gy = (h * i) / 4;
+    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+  }
+
+  // Optional 1:50m Natural Earth backdrop when dataset spans regional/national scale
+  if (maxLon - minLon > 0.35 || maxLat - minLat > 0.35) {
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.32)";
+    ctx.fillStyle = "rgba(38, 74, 114, 0.35)";
+    ctx.lineWidth = 0.85;
+    for (const feat of NE_FEATURES) {
+      if (!feat._bbox) {
+        let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+        for (const r of feat.rings) {
+          for (const p of r) {
+            if (p[0] < bx0) bx0 = p[0]; if (p[1] < by0) by0 = p[1];
+            if (p[0] > bx1) bx1 = p[0]; if (p[1] > by1) by1 = p[1];
+          }
+        }
+        feat._bbox = [bx0, by0, bx1, by1];
+      }
+      const bb = feat._bbox;
+      if (bb[2] < minLon - 3 || bb[0] > maxLon + 3 || bb[3] < minLat - 3 || bb[1] > maxLat + 3) continue;
+      for (const ring of feat.rings) {
+        ctx.beginPath();
+        for (let i = 0; i < ring.length; i++) {
+          const [sx, sy] = toScreen(ring[i][0], ring[i][1]);
+          if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+        }
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Ghost overlay (pre-correction Mars/GCJ-02 coordinates)
+  if (ghostGeoJson) {
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    drawProjectedNested(ctx, gPolys, toScreen, "rgba(251, 113, 133, 0.8)", "rgba(251, 113, 133, 0.08)", 1.6, w * 3);
+    drawProjectedNested(ctx, gLines, toScreen, "rgba(251, 113, 133, 0.85)", null, 2.0, w * 3);
+    ctx.restore();
+    for (const c of gPts) {
+      const [sx, sy] = toScreen(c[0], c[1]);
+      ctx.beginPath(); ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(251, 113, 133, 0.9)"; ctx.lineWidth = 1.6; ctx.stroke();
+    }
+  }
+
+  // Main converted features
+  drawProjectedNested(ctx, polys, toScreen, "#34d399", "rgba(52, 211, 153, 0.22)", 2.1, w * 3);
+  ctx.save();
+  ctx.shadowColor = "rgba(56, 189, 248, 0.65)";
+  ctx.shadowBlur = 10;
+  drawProjectedNested(ctx, lines, toScreen, "#38bdf8", null, 2.8, w * 3);
+  ctx.restore();
+
+  // Track vertices + Waypoint markers
+  for (const ln of lines) {
+    for (let i = 0; i < ln.length; i++) {
+      const [sx, sy] = toScreen(ln[i][0], ln[i][1]);
+      ctx.beginPath(); ctx.arc(sx, sy, i === 0 || i === ln.length - 1 ? 4.5 : 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = i === 0 ? "#34d399" : i === ln.length - 1 ? "#fb7185" : "#bae6fd";
+      ctx.fill();
+    }
+  }
+  for (const c of pts) {
+    const [sx, sy] = toScreen(c[0], c[1]);
+    ctx.beginPath(); ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#f59e0b"; ctx.fill();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.6; ctx.stroke();
+  }
+
+  // Labels
+  ctx.font = "600 11px -apple-system, BlinkMacSystemFont, sans-serif";
+  for (const lb of labels.slice(0, 10)) {
+    if (!lb.name) continue;
+    const [sx, sy] = toScreen(lb.pt[0], lb.pt[1]);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(4, 10, 22, 0.9)";
+    ctx.strokeText(lb.name, sx + 8, sy - 6);
+    ctx.fillStyle = "#f1f5f9";
+    ctx.fillText(lb.name, sx + 8, sy - 6);
+  }
+
+  // Elevation profile sparkline overlay when 3D altitude is present
+  if (elevations.length >= 2) {
+    const ew = 178, eh = 56, ex = w - ew - 14, ey = h - eh - 12;
+    ctx.fillStyle = "rgba(6, 12, 26, 0.82)";
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(ex, ey, ew, eh, 8); ctx.fill(); ctx.stroke();
+    const emin = Math.min(...elevations), emax = Math.max(...elevations);
+    const espan = Math.max(emax - emin, 1);
+    ctx.beginPath();
+    for (let i = 0; i < elevations.length; i++) {
+      const px = ex + 8 + ((ew - 16) * i) / (elevations.length - 1);
+      const py = ey + eh - 10 - ((eh - 24) * (elevations[i] - emin)) / espan;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.font = "600 10px ui-monospace, monospace";
+    ctx.fillStyle = "#fde68a";
+    ctx.fillText(`海拔剖面 ${Math.round(emin)}m → ${Math.round(emax)}m`, ex + 8, ey + 13);
+  }
+}
+
+function runVectorConvert() {
+  updateVecFieldsVisibility();
+  const fmt = $("vecInFormat").value;
+  const payload = fmt === "shp_base64" ? vecUploadedShpB64 : $("vecInput").value;
+  const prj = $("vecPrjInput").value;
+  const srcCrs = $("vecSrcCrs").value.trim() || "auto";
+  const dstCrs = $("vecDstCrs").value;
+  const chinaMode = $("vecChinaMode").value;
+  const outFmt = $("vecOutFormat").value;
+
+  if (fmt === "shp_base64" && !payload) {
+    $("vecError").innerHTML = `<div class="error-banner">请先拖入本地 .shp 文件（可同时拖入 .prj），或点击上方「🗺️ 二进制 .shp + .prj」内置样例。</div>`;
+    return;
+  }
+
+  const res = parseRes(moonproj.convert_vector_json(fmt, payload, prj, srcCrs, dstCrs, chinaMode, outFmt));
+  if (!res.ok) {
+    $("vecError").innerHTML = `<div class="error-banner">❌ ${res.error}</div>`;
+    return;
+  }
+  $("vecError").innerHTML = "";
+  vecLastResult = res;
+
+  // If China correction is active, also get uncorrected WGS84 geometry for visual ghost diff
+  let ghostGeo = null;
+  if (chinaMode !== "none") {
+    const rawRes = parseRes(moonproj.convert_vector_json(fmt, payload, prj, srcCrs, "EPSG:4326", "none", "geojson"));
+    if (rawRes.ok) ghostGeo = rawRes.wgs84_geojson;
+  }
+  $("vecHudGhost").style.display = ghostGeo ? "inline-flex" : "none";
+
+  if (res.detected_prj && fmt === "demo_shp_cgcs2000") {
+    $("vecPrjInput").value = res.detected_prj;
+  }
+
+  const byteNote = res.shp_bytes > 0 ? ` · ${res.shp_bytes} B` : "";
+  $("vFmtCrs").textContent = `${res.format}${byteNote} · ${res.detected_crs}`;
+  $("vCounts").textContent = `${res.feature_count} 要素 / ${res.vertex_count} 顶点`;
+  const parts = [];
+  if (res.length_km > 0.001) parts.push(`${res.length_km.toFixed(2)} km`);
+  if (res.area_km2 > 0.001) parts.push(`${res.area_km2.toFixed(2)} km²`);
+  $("vLenArea").textContent = parts.length > 0 ? parts.join(" · ") : "点要素";
+  $("vEle").textContent = res.has_elevation
+    ? `${Math.round(res.min_ele)}~${Math.round(res.max_ele)} m (+${Math.round(res.elev_gain_m)} m)`
+    : "无 3D 高程";
+
+  $("vecFeaturePills").innerHTML = (res.features || []).slice(0, 8).map(
+    (f) => `<span class="hud-chip" style="font-family:inherit;">${f.name} <span class="mono muted">(${f.kind})</span></span>`
+  ).join("");
+
+  $("vecHudTitle").textContent = `${res.format} → ${outFmt.toUpperCase()} (${dstCrs.split(" ")[0]})`;
+  if (outFmt === "shp_base64") {
+    const binLen = Math.floor((res.output.length * 3) / 4);
+    $("vecOutput").value = `[ESRI Shapefile 二进制 .shp · Base64 预览 · 约 ${binLen} 字节]\n${res.output.slice(0, 420)}${res.output.length > 420 ? "…" : ""}\n\n[配套 .prj WKT1]\n${res.output_prj}`;
+    $("vecOutMeta").textContent = `二进制 .shp (${binLen} B) + .prj`;
+    $("btnVecDownloadPrj").style.display = "inline-block";
+  } else {
+    $("vecOutput").value = res.output;
+    $("vecOutMeta").textContent = `${res.output.length.toLocaleString()} 字符`;
+    $("btnVecDownloadPrj").style.display = "none";
+  }
+
+  drawVectorPreview(res.wgs84_geojson, ghostGeo);
+}
+
+function loadVectorSample(key) {
+  const s = VECTOR_SAMPLES[key];
+  if (!s) return;
+  $("vecInFormat").value = s.format;
+  $("vecSrcCrs").value = s.srcCrs;
+  $("vecChinaMode").value = s.chinaMode;
+  $("vecDstCrs").value = s.dstCrs;
+  $("vecOutFormat").value = s.outFormat;
+  $("vecPrjInput").value = s.prj;
+  $("vecInput").value = s.text;
+  $("vecFileMeta").textContent = key === "shp_cgcs" ? "CGCS2000 二进制样例" : `${s.format.toUpperCase()} 内置样例`;
+  runVectorConvert();
+}
+
+document.querySelectorAll(".vec-sample").forEach((btn) => {
+  btn.addEventListener("click", () => loadVectorSample(btn.dataset.vs));
+});
+for (const id of ["vecInFormat", "vecChinaMode", "vecDstCrs", "vecOutFormat"]) {
+  $(id).addEventListener("change", runVectorConvert);
+}
+$("btnVecRun").addEventListener("click", runVectorConvert);
+
+$("btnVecDownload").addEventListener("click", () => {
+  if (!vecLastResult) return;
+  const outFmt = $("vecOutFormat").value;
+  let blob, fname;
+  if (outFmt === "shp_base64") {
+    blob = new Blob([base64ToUint8Array(vecLastResult.output)], { type: "application/octet-stream" });
+    fname = "moonproj_export.shp";
+  } else if (outFmt === "gpx") {
+    blob = new Blob([vecLastResult.output], { type: "application/gpx+xml" });
+    fname = "moonproj_export.gpx";
+  } else if (outFmt === "kml") {
+    blob = new Blob([vecLastResult.output], { type: "application/vnd.google-earth.kml+xml" });
+    fname = "moonproj_export.kml";
+  } else {
+    blob = new Blob([vecLastResult.output], { type: "application/geo+json" });
+    fname = "moonproj_export.geojson";
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = fname;
+  a.click();
+});
+$("btnVecDownloadPrj").addEventListener("click", () => {
+  if (!vecLastResult || !vecLastResult.output_prj) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([vecLastResult.output_prj], { type: "text/plain" }));
+  a.download = "moonproj_export.prj";
+  a.click();
+});
+
+async function handleVectorFiles(fileList) {
+  const files = Array.from(fileList || []);
+  if (files.length === 0) return;
+  let loadedNames = [];
+  for (const f of files) {
+    const low = f.name.toLowerCase();
+    loadedNames.push(`${f.name} (${(f.size / 1024).toFixed(1)} KB)`);
+    if (low.endsWith(".prj")) {
+      $("vecPrjInput").value = await f.text();
+    } else if (low.endsWith(".shp")) {
+      const ab = await f.arrayBuffer();
+      vecUploadedShpB64 = arrayBufferToBase64(ab);
+      $("vecInFormat").value = "shp_base64";
+      $("vecInput").value = `[已载入二进制 Shapefile: ${f.name} · ${ab.byteLength.toLocaleString()} 字节]`;
+    } else if (low.endsWith(".kml")) {
+      $("vecInFormat").value = "kml";
+      $("vecInput").value = await f.text();
+    } else {
+      $("vecInFormat").value = "gpx";
+      $("vecInput").value = await f.text();
+    }
+  }
+  $("vecFileMeta").textContent = loadedNames.join(" + ");
+  runVectorConvert();
+}
+const vecDrop = $("vecDropzone"), vecInputEl = $("vecFileInput");
+vecDrop.addEventListener("click", () => vecInputEl.click());
+vecInputEl.addEventListener("change", (e) => handleVectorFiles(e.target.files));
+vecDrop.addEventListener("dragover", (e) => { e.preventDefault(); vecDrop.classList.add("dragover"); });
+vecDrop.addEventListener("dragleave", () => vecDrop.classList.remove("dragover"));
+vecDrop.addEventListener("drop", (e) => { e.preventDefault(); vecDrop.classList.remove("dragover"); handleVectorFiles(e.dataTransfer.files); });
+loadVectorSample("gpx_hike");
+
 // ==================== TAB 4: DUAL-BACKEND BENCHMARK (WASM-GC vs JS ESM) ====================
 let wasmBackend = null; // { exports, wasmBytes, jsBytes, loadMs, error }
 let wasmLoadPromise = null;
@@ -2210,7 +2663,7 @@ async function ensureWasmBackend() {
       if (resEntry && resEntry.decodedBodySize > 0) jsBytes = resEntry.decodedBodySize;
     } catch (_) {}
     try {
-      const resp = await fetch("./vendor/moonproj.wasm?v=20261224c");
+      const resp = await fetch("./vendor/moonproj.wasm?v=20261224d");
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const buf = await resp.arrayBuffer();
       const { instance } = await WebAssembly.instantiate(buf, {});
@@ -2371,7 +2824,7 @@ runBatchConvert();
 window.addEventListener("resize", () => {
   if (activeTab === "globe") requestHeroRender();
   if (activeTab === "studio") scheduleStudioRender();
-  if (activeTab === "routes") { renderRoute(); runGeoJson(); }
+  if (activeTab === "routes") { renderRoute(); runVectorConvert(); runGeoJson(); }
 });
 if (typeof ResizeObserver !== "undefined") {
   const ro = new ResizeObserver(() => {

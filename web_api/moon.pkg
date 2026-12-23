@@ -10,6 +10,7 @@ import {
   "puguo2005-ux/moonproj/grid",
   "puguo2005-ux/moonproj/china",
   "puguo2005-ux/moonproj/geojson",
+  "puguo2005-ux/moonproj/formats",
   "puguo2005-ux/moonproj",
 }
 

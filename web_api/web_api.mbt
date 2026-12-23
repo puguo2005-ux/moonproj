@@ -932,3 +932,160 @@ pub fn measure_polyline_json(points_json : String) -> String {
     err => err_json("\{err}")
   }
 }
+
+///|
+/// Parse, optionally GCJ-02/BD-09 de-obfuscate, reproject, and export GPX / KML / ESRI Shapefile (`.shp + .prj`).
+/// - `format`: `"gpx"`, `"kml"`, `"shp_base64"`, or `"demo_shp_cgcs2000"`.
+/// - `out_format`: `"geojson"`, `"gpx"`, `"kml"`, or `"shp_base64"`.
+#export_name("convert_vector_json")
+pub fn convert_vector_json(
+  format : String,
+  payload : String,
+  prj_wkt : String,
+  src_crs : String,
+  dst_crs : String,
+  china_mode : String,
+  out_format : String,
+) -> String {
+  try {
+    let mut demo_shp_bytes_len = 0
+    let mut demo_prj_str = ""
+    let ds = match format {
+      "gpx" => @formats.parse_gpx(payload)
+      "kml" => @formats.parse_kml(payload)
+      "shp_base64" => {
+        let bytes = @formats.decode_base64(payload)
+        demo_shp_bytes_len = bytes.length()
+        @formats.parse_shapefile(bytes, prj_wkt~)
+      }
+      "demo_shp_cgcs2000" => {
+        let wgs_seed : @formats.VectorDataset = {
+          format: "Shapefile",
+          crs_hint: "EPSG:4326",
+          features: [
+            {
+              name: "北京中关村测区地块 (CGCS2000 Zone 39)",
+              kind: "shp_polygon",
+              geometry: @formats.VecGeometry::Polygon([
+                [
+                  @formats.VecPoint::new(116.295, 39.960),
+                  @formats.VecPoint::new(116.365, 39.960),
+                  @formats.VecPoint::new(116.365, 40.015),
+                  @formats.VecPoint::new(116.295, 40.015),
+                  @formats.VecPoint::new(116.295, 39.960),
+                ],
+              ]),
+            },
+            {
+              name: "奥林匹克森林公园测区 (CGCS2000 Zone 39)",
+              kind: "shp_polygon",
+              geometry: @formats.VecGeometry::Polygon([
+                [
+                  @formats.VecPoint::new(116.375, 40.005),
+                  @formats.VecPoint::new(116.415, 40.005),
+                  @formats.VecPoint::new(116.415, 40.040),
+                  @formats.VecPoint::new(116.375, 40.040),
+                  @formats.VecPoint::new(116.375, 40.005),
+                ],
+              ]),
+            },
+          ],
+        }
+        let cgcs = wgs_seed.transform("EPSG:4326", "EPSG:4527")
+        let raw_shp = cgcs.to_shapefile_bytes()
+        demo_shp_bytes_len = raw_shp.length()
+        demo_prj_str = @moonproj.CRS::from_str("EPSG:4527").to_wkt1(
+          name="CGCS2000_3_Degree_GK_Zone_39",
+        )
+        @formats.parse_shapefile(raw_shp, prj_wkt=demo_prj_str)
+      }
+      other =>
+        raise @types.ProjError::InvalidParameter(
+          "unsupported vector format: \{other}",
+        )
+    }
+
+    let eff_src = if src_crs.trim().to_owned() == "" ||
+      src_crs.trim().to_owned() == "auto" {
+      ds.crs_hint
+    } else {
+      src_crs.trim().to_owned()
+    }
+    let eff_dst = if dst_crs.trim().to_owned() == "" {
+      "EPSG:4326"
+    } else {
+      dst_crs.trim().to_owned()
+    }
+
+    let mut wgs_ds = if eff_src == "EPSG:4326" {
+      ds
+    } else {
+      ds.transform(eff_src, "EPSG:4326")
+    }
+    if china_mode != "" && china_mode != "none" {
+      wgs_ds = wgs_ds.apply_china_transform(china_mode)
+    }
+    let st = wgs_ds.stats(is_geographic=true)
+
+    let out_ds = if eff_dst == "EPSG:4326" {
+      wgs_ds
+    } else {
+      wgs_ds.transform("EPSG:4326", eff_dst)
+    }
+
+    let (out_text, out_prj) = match out_format {
+      "gpx" => (wgs_ds.to_gpx_string(), "")
+      "kml" => (wgs_ds.to_kml_string(), "")
+      "shp_base64" => {
+        let bytes = out_ds.to_shapefile_bytes()
+        let prj = @moonproj.CRS::from_str(eff_dst).to_wkt1()
+        (@formats.encode_base64(bytes), prj)
+      }
+      _ => (out_ds.to_geojson_string(), "")
+    }
+
+    let feat_list : Array[Json] = []
+    for i = 0; i < out_ds.features.length(); i = i + 1 {
+      let fm : Map[String, Json] = Map([])
+      fm["name"] = Json::string(out_ds.features[i].name)
+      fm["kind"] = Json::string(out_ds.features[i].kind)
+      feat_list.push(Json::object(fm))
+    }
+
+    let src_crs_obj = @moonproj.CRS::from_str(eff_src)
+    let m : Map[String, Json] = Map([])
+    m["format"] = Json::string(ds.format)
+    m["detected_crs"] = Json::string(
+      "\{src_crs_obj.proj_name()} / \{src_crs_obj.datum().name}",
+    )
+    m["detected_prj"] = Json::string(
+      if demo_prj_str != "" {
+        demo_prj_str
+      } else {
+        prj_wkt
+      },
+    )
+    m["shp_bytes"] = Json::number(demo_shp_bytes_len.to_double())
+    m["feature_count"] = Json::number(st.feature_count.to_double())
+    m["vertex_count"] = Json::number(st.vertex_count.to_double())
+    m["length_km"] = Json::number(st.length_km)
+    m["area_km2"] = Json::number(st.area_km2)
+    m["has_elevation"] = Json::boolean(st.has_elevation)
+    m["min_ele"] = Json::number(st.min_ele)
+    m["max_ele"] = Json::number(st.max_ele)
+    m["elev_gain_m"] = Json::number(st.elev_gain_m)
+    m["bbox"] = Json::array([
+      Json::number(st.min_x),
+      Json::number(st.min_y),
+      Json::number(st.max_x),
+      Json::number(st.max_y),
+    ])
+    m["features"] = Json::array(feat_list)
+    m["wgs84_geojson"] = wgs_ds.to_geojson()
+    m["output"] = Json::string(out_text)
+    m["output_prj"] = Json::string(out_prj)
+    ok_json(m)
+  } catch {
+    err => err_json("\{err}")
+  }
+}

@@ -12,6 +12,8 @@ pub fn compute_distortion_json(String, Double, Double) -> String
 
 pub fn convert_crs_json(String, String) -> String
 
+pub fn convert_vector_json(String, String, String, String, String, String, String) -> String
+
 pub fn geodesic_circle_json(Double, Double, Double, Int32) -> String
 
 pub fn geodesic_route_json(Double, Double, Double, Double, Int32) -> String
