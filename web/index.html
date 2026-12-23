@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>moonproj — Pure MoonBit 3D Globe &amp; Geodesy Studio</title>
-  <link rel="stylesheet" href="./styles.css?v=20261224b" />
+  <link rel="stylesheet" href="./styles.css?v=20261224c" />
 </head>
 <body class="viewport-locked">
   <header class="topbar">
@@ -599,36 +599,45 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 4: BENCHMARK LAB ==================== -->
+    <!-- ==================== TAB 4: DUAL-BACKEND BENCHMARK LAB (JS ESM vs WASM-GC) ==================== -->
     <section id="tab-bench" class="tab-panel main-centered">
       <div class="card">
         <h2 class="card-title">
-          <span>浏览器端纯 MoonBit 实时性能压测实验室（跨四大投影家族）</span>
+          <span>⚡ 纯 MoonBit 双后端同台实时竞速：Wasm-GC vs JS ESM（四大投影家族 · 8 项实测）</span>
           <div class="btn-row">
+            <span class="pill" id="wasmEngineBadge" style="background:rgba(129,140,248,0.14);color:#c7d2fe;border-color:rgba(129,140,248,0.38);">Wasm-GC 检测中…</span>
             <select id="benchCount" style="width:auto;">
               <option value="50000">50,000 点 / 投影</option>
               <option value="100000" selected>100,000 点 / 投影</option>
               <option value="250000">250,000 点 / 投影</option>
             </select>
-            <button class="btn btn-primary" id="btnRunBench">⚡ 重新运行实测</button>
+            <button class="btn btn-primary" id="btnRunBench">⚡ 重新运行双后端竞速</button>
           </div>
         </h2>
-        <p class="muted" style="margin-top:0;">
-          所有耗时均为当前浏览器实时调用纯 MoonBit 编译产物 <span class="mono">web_api.js</span> 的真实单线程运行数据（含预热轮次与防死代码消除累加校验和）。
-        </p>
+        <div class="bench-intro-row">
+          <p class="muted" style="margin:0;">
+            同一份零依赖 MoonBit 源码同时编译为 <span class="mono" style="color:#a5b4fc">moonproj.wasm (Wasm-GC · 零导入)</span> 与 <span class="mono" style="color:#38bdf8">moonproj.js (JS ESM)</span>，在当前浏览器单线程实时对比吞吐量、体积与 IEEE-754 逐位校验和。
+          </p>
+          <div class="bench-legend">
+            <span><span class="dot" style="background:#a78bfa"></span>Wasm-GC（零导入原生字节码）</span>
+            <span><span class="dot" style="background:#38bdf8"></span>JS ESM（V8 JIT 编译）</span>
+          </div>
+        </div>
 
         <div id="benchBars" style="margin-top:16px;"></div>
 
-        <div class="probe-bar cols-4" style="margin-top:18px;">
-          <div class="metric-tile"><div class="k">总投影点数</div><div class="v cyan" id="bTotalPts">--</div></div>
-          <div class="metric-tile"><div class="k">累计总耗时</div><div class="v emerald" id="bTotalMs">--</div></div>
-          <div class="metric-tile"><div class="k">峰值吞吐量</div><div class="v amber" id="bPeakPts">--</div></div>
-          <div class="metric-tile"><div class="k">Karney 六阶 UTM 吞吐</div><div class="v" id="bUtmPts">--</div></div>
+        <div class="probe-bar" style="margin-top:18px;">
+          <div class="metric-tile"><div class="k">Wasm-GC / JS 总耗时</div><div class="v emerald" id="bTotalMs">--</div></div>
+          <div class="metric-tile"><div class="k">Wasm-GC 峰值吞吐</div><div class="v" style="color:#a78bfa" id="bPeakWasm">--</div></div>
+          <div class="metric-tile"><div class="k">JS ESM 峰值吞吐</div><div class="v cyan" id="bPeakJs">--</div></div>
+          <div class="metric-tile"><div class="k">编译产物体积 (Wasm / JS)</div><div class="v amber" id="bBundleSize">--</div></div>
+          <div class="metric-tile"><div class="k">Karney 六阶 UTM 对比</div><div class="v" id="bUtmPts">--</div></div>
+          <div class="metric-tile"><div class="k">IEEE-754 双后端一致校验</div><div class="v emerald" id="bVerify">--</div></div>
         </div>
       </div>
     </section>
   </main>
 
-  <script type="module" src="./app.js?v=20261224b"></script>
+  <script type="module" src="./app.js?v=20261224c"></script>
 </body>
 </html>

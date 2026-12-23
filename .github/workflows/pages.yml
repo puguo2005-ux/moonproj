@@ -26,13 +26,16 @@ jobs:
         with:
           version: latest
 
-      - name: Build MoonBit JS ESM foreign_library
-        run: moon build --target js --release
+      - name: Build MoonBit JS ESM & Wasm-GC foreign_library
+        run: |
+          moon build --target js --release
+          moon build --target wasm-gc --release
 
-      - name: Stage web Playground bundle
+      - name: Stage web Playground bundles
         run: |
           mkdir -p web/vendor
           cp _build/js/release/build/web_api/web_api.js web/vendor/moonproj.js
+          cp _build/wasm-gc/release/build/web_api/web_api.wasm web/vendor/moonproj.wasm
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

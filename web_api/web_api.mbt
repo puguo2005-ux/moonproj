@@ -668,6 +668,25 @@ pub fn benchmark_batch(dst_crs : String, count : Int32) -> Double {
 }
 
 ///|
+/// Numeric-only benchmark entry point callable directly from both JS ESM and Wasm-GC
+/// without string marshaling (`(i32, i32) -> f64`), ensuring apples-to-apples speed comparison.
+#export_name("benchmark_case")
+pub fn benchmark_case(case_id : Int32, count : Int32) -> Double {
+  let crs = match case_id {
+    0 => "EPSG:3857"
+    1 => "EPSG:8857"
+    2 => "+proj=robin +datum=WGS84 +units=m"
+    3 => "EPSG:3035"
+    4 => "EPSG:5070"
+    5 => "EPSG:32650"
+    6 => "EPSG:4527"
+    7 => "+proj=ortho +lon_0=105 +lat_0=32 +datum=WGS84 +units=m"
+    _ => return -1.0
+  }
+  benchmark_batch(crs, count)
+}
+
+///|
 /// Generate a closed WGS84 ellipsoidal geodesic buffer circle around `(lon, lat)`
 /// at exact surface distance `radius_km` (kilometers).
 #export_name("geodesic_circle_json")

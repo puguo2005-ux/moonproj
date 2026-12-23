@@ -4,6 +4,8 @@ package "puguo2005-ux/moonproj/web_api"
 // Values
 pub fn benchmark_batch(String, Int32) -> Double
 
+pub fn benchmark_case(Int32, Int32) -> Double
+
 pub fn china_transform_json(String, Double, Double) -> String
 
 pub fn compute_distortion_json(String, Double, Double) -> String

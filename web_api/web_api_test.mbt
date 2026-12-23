@@ -78,4 +78,9 @@ test "web_api geodesic circle, polygon metrics, EPSG search, DMS, China shift, a
   )
   assert_true(meas.contains("\"total_km\":"))
   assert_true(meas.contains("\"area_km2\":"))
+
+  for cid = 0; cid < 8; cid = cid + 1 {
+    let acc = @web_api.benchmark_case(cid, 50)
+    assert_true(!acc.is_nan() && !acc.is_inf() && acc != -1.0)
+  }
 }

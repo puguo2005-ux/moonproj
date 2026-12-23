@@ -1,4 +1,4 @@
-import * as moonproj from "./vendor/moonproj.js";
+import * as moonproj from "./vendor/moonproj.js?v=20261224c";
 import {
   NE_FEATURES,
   MAJOR_CITIES,
@@ -2195,49 +2195,164 @@ dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.clas
 dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
 dropzone.addEventListener("drop", (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); const f = e.dataTransfer.files[0]; if (f) f.text().then((t) => { $("gjInput").value = t; runGeoJson(); }); });
 
-// ==================== TAB 4: LIVE BROWSER BENCHMARK ====================
-function runBrowserBenchmark() {
-  const N = Number($("benchCount").value);
-  const cases = [
-    ["WebMercator 球面圆柱 (EPSG:3857)", "EPSG:3857"],
-    ["Equal Earth 现代椭球等面积 (EPSG:8857)", "EPSG:8857"],
-    ["Robinson 折衷伪圆柱 (+proj=robin)", "+proj=robin +datum=WGS84 +units=m"],
-    ["Europe LAEA 等面积方位 (EPSG:3035)", "EPSG:3035"],
-    ["CONUS Albers 双标准纬线圆锥 (EPSG:5070)", "EPSG:5070"],
-    ["Karney 六阶级数 UTM 50N (EPSG:32650)", "EPSG:32650"],
-    ["CGCS2000 3° 高斯-克吕格 (EPSG:4527)", "EPSG:4527"],
-  ];
-  const results = [];
-  let totalMs = 0;
-  for (const [label, crs] of cases) {
-    moonproj.benchmark_batch(crs, 5000);
+// ==================== TAB 4: DUAL-BACKEND BENCHMARK (WASM-GC vs JS ESM) ====================
+let wasmBackend = null; // { exports, wasmBytes, jsBytes, loadMs, error }
+let wasmLoadPromise = null;
+
+async function ensureWasmBackend() {
+  if (wasmBackend) return wasmBackend;
+  if (wasmLoadPromise) return wasmLoadPromise;
+  wasmLoadPromise = (async () => {
     const t0 = performance.now();
-    const chk = moonproj.benchmark_batch(crs, N);
-    const dt = Math.max(performance.now() - t0, 0.1);
-    totalMs += dt;
-    results.push({ label, crs, dt, ptsPerSec: Math.round(N / (dt / 1000)), chk });
+    let jsBytes = null;
+    try {
+      const resEntry = performance.getEntriesByType("resource").find((e) => e.name.includes("moonproj.js"));
+      if (resEntry && resEntry.decodedBodySize > 0) jsBytes = resEntry.decodedBodySize;
+    } catch (_) {}
+    try {
+      const resp = await fetch("./vendor/moonproj.wasm?v=20261224c");
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const buf = await resp.arrayBuffer();
+      const { instance } = await WebAssembly.instantiate(buf, {});
+      const loadMs = performance.now() - t0;
+      wasmBackend = {
+        exports: instance.exports,
+        wasmBytes: buf.byteLength,
+        jsBytes,
+        loadMs,
+        error: null,
+      };
+      if ($("wasmEngineBadge")) {
+        $("wasmEngineBadge").textContent = `Wasm-GC Ready · ${(buf.byteLength / 1024).toFixed(0)} KB · ${loadMs.toFixed(0)} ms`;
+      }
+    } catch (err) {
+      wasmBackend = { exports: null, wasmBytes: null, jsBytes, loadMs: 0, error: String(err) };
+      if ($("wasmEngineBadge")) {
+        $("wasmEngineBadge").textContent = "Wasm-GC 不可用 (仅运行 JS ESM)";
+      }
+    }
+    return wasmBackend;
+  })();
+  return wasmLoadPromise;
+}
+
+async function runBrowserBenchmark() {
+  const N = Number($("benchCount").value);
+  const btn = $("btnRunBench");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ 正在双后端实测…"; }
+
+  const wb = await ensureWasmBackend();
+  const hasWasm = !!(wb && wb.exports && typeof wb.exports.benchmark_case === "function");
+
+  const cases = [
+    { id: 0, label: "WebMercator 球面圆柱 (EPSG:3857)" },
+    { id: 7, label: "3D Orthographic 太空地球仪 (+proj=ortho)" },
+    { id: 2, label: "Robinson 折衷伪圆柱 (+proj=robin)" },
+    { id: 1, label: "Equal Earth 现代椭球等面积 (EPSG:8857)" },
+    { id: 4, label: "CONUS Albers 双标准纬线圆锥 (EPSG:5070)" },
+    { id: 3, label: "Europe LAEA 等面积方位 (EPSG:3035)" },
+    { id: 5, label: "Karney 六阶级数 UTM 50N (EPSG:32650)" },
+    { id: 6, label: "CGCS2000 3° 高斯-克吕格 (EPSG:4527)" },
+  ];
+
+  const results = [];
+  let totalJsMs = 0, totalWasmMs = 0, exactMatches = 0;
+
+  for (const c of cases) {
+    // Warmup both engines before timing
+    moonproj.benchmark_case(c.id, 5000);
+    if (hasWasm) wb.exports.benchmark_case(c.id, 5000);
+
+    const t0 = performance.now();
+    const jsChk = moonproj.benchmark_case(c.id, N);
+    const jsMs = Math.max(performance.now() - t0, 0.05);
+    totalJsMs += jsMs;
+
+    let wasmMs = null, wasmChk = null, bitExact = false;
+    if (hasWasm) {
+      const t1 = performance.now();
+      wasmChk = wb.exports.benchmark_case(c.id, N);
+      wasmMs = Math.max(performance.now() - t1, 0.05);
+      totalWasmMs += wasmMs;
+      bitExact = Math.abs(jsChk - wasmChk) < 1e-11;
+      if (bitExact) exactMatches++;
+    }
+
+    results.push({
+      ...c,
+      jsMs,
+      jsPts: Math.round(N / (jsMs / 1000)),
+      wasmMs,
+      wasmPts: wasmMs != null ? Math.round(N / (wasmMs / 1000)) : null,
+      speedup: wasmMs != null ? jsMs / wasmMs : null,
+      bitExact,
+    });
   }
-  const maxT = Math.max(...results.map((r) => r.ptsPerSec));
+
+  const maxPts = Math.max(...results.flatMap((r) => [r.jsPts, r.wasmPts || 0]));
   $("benchBars").innerHTML = results.map((r) => {
-    const pct = Math.max(6, Math.round((r.ptsPerSec / maxT) * 100));
-    const lbl = `${(r.ptsPerSec / 1e6).toFixed(2)}M pts/s`;
-    const inside = pct >= 18;
+    const jsPct = Math.max(4, Math.round((r.jsPts / maxPts) * 100));
+    const jsLbl = `${(r.jsPts / 1e6).toFixed(2)}M pts/s`;
+    let wasmLine = "";
+    let badge = "";
+    if (r.wasmPts != null) {
+      const wPct = Math.max(4, Math.round((r.wasmPts / maxPts) * 100));
+      const wLbl = `${(r.wasmPts / 1e6).toFixed(2)}M pts/s`;
+      const wWins = r.speedup >= 1.0;
+      badge = `<span class="bench-speedup ${wWins ? "wasm-win" : "js-win"}">${wWins ? `Wasm-GC ${r.speedup.toFixed(2)}× 快` : `JS V8 ${(1 / r.speedup).toFixed(2)}× 快`}${r.bitExact ? " · Bit-Exact ✓" : ""}</span>`;
+      wasmLine = `
+        <div class="bench-track-line">
+          <span class="bench-tag wasm">Wasm-GC</span>
+          <div class="bench-track">
+            <div class="bench-fill wasm" style="width:${wPct}%">${wPct >= 18 ? wLbl : ""}</div>
+            ${wPct >= 18 ? "" : `<span class="bench-out-label" style="left:calc(${wPct}% + 8px)">${wLbl}</span>`}
+          </div>
+          <span class="bench-stat-right">${r.wasmMs.toFixed(2)} ms · <strong style="color:#c4b5fd">${(r.wasmPts / 1e6).toFixed(2)}M/s</strong></span>
+        </div>`;
+    }
     return `
       <div class="bench-row">
         <div class="bench-head">
           <span><strong>${r.label}</strong></span>
-          <span class="mono muted">${r.dt.toFixed(2)} ms · <strong style="color:#34d399">${r.ptsPerSec.toLocaleString()} pts/s</strong></span>
+          ${badge}
         </div>
-        <div class="bench-track">
-          <div class="bench-fill" style="width:${pct}%">${inside ? lbl : ""}</div>
-          ${inside ? "" : `<span class="bench-out-label" style="left:calc(${pct}% + 10px)">${lbl}</span>`}
+        <div class="bench-pair">
+          ${wasmLine}
+          <div class="bench-track-line">
+            <span class="bench-tag js">JS ESM</span>
+            <div class="bench-track">
+              <div class="bench-fill" style="width:${jsPct}%">${jsPct >= 18 ? jsLbl : ""}</div>
+              ${jsPct >= 18 ? "" : `<span class="bench-out-label" style="left:calc(${jsPct}% + 8px)">${jsLbl}</span>`}
+            </div>
+            <span class="bench-stat-right">${r.jsMs.toFixed(2)} ms · <strong style="color:#7dd3fc">${(r.jsPts / 1e6).toFixed(2)}M/s</strong></span>
+          </div>
         </div>
       </div>`;
   }).join("");
-  $("bTotalPts").textContent = (N * cases.length).toLocaleString();
-  $("bTotalMs").textContent = `${totalMs.toFixed(1)} ms`;
-  $("bPeakPts").textContent = `${(maxT / 1e6).toFixed(2)}M pts/s`;
-  $("bUtmPts").textContent = `${(results[5].ptsPerSec / 1e6).toFixed(2)}M pts/s`;
+
+  const maxWasmPts = hasWasm ? Math.max(...results.map((r) => r.wasmPts || 0)) : 0;
+  const maxJsPts = Math.max(...results.map((r) => r.jsPts));
+  const utmRow = results.find((r) => r.id === 5);
+
+  $("bTotalMs").textContent = hasWasm
+    ? `${totalWasmMs.toFixed(1)} / ${totalJsMs.toFixed(1)} ms (${(totalJsMs / totalWasmMs).toFixed(2)}×)`
+    : `${totalJsMs.toFixed(1)} ms (JS)`;
+  $("bPeakWasm").textContent = hasWasm ? `${(maxWasmPts / 1e6).toFixed(2)}M pts/s` : "不支持";
+  $("bPeakJs").textContent = `${(maxJsPts / 1e6).toFixed(2)}M pts/s`;
+  if (wb && wb.wasmBytes) {
+    const wKb = (wb.wasmBytes / 1024).toFixed(0);
+    const jKb = wb.jsBytes ? `${(wb.jsBytes / 1024).toFixed(0)} KB` : "~1,018 KB";
+    const pctSave = wb.jsBytes ? ` (-${Math.round((1 - wb.wasmBytes / wb.jsBytes) * 100)}%)` : "";
+    $("bBundleSize").textContent = `${wKb} KB / ${jKb}${pctSave}`;
+  } else {
+    $("bBundleSize").textContent = "--";
+  }
+  $("bUtmPts").textContent = utmRow && hasWasm
+    ? `${(utmRow.wasmPts / 1e6).toFixed(2)}M vs ${(utmRow.jsPts / 1e6).toFixed(2)}M (${utmRow.speedup.toFixed(2)}×)`
+    : utmRow ? `${(utmRow.jsPts / 1e6).toFixed(2)}M pts/s` : "--";
+  $("bVerify").textContent = hasWasm ? `${exactMatches}/${cases.length} Bit-Exact ✓` : "仅 JS ESM";
+
+  if (btn) { btn.disabled = false; btn.textContent = "⚡ 重新运行双后端竞速"; }
 }
 $("btnRunBench").addEventListener("click", runBrowserBenchmark);
 

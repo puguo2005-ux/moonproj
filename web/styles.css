@@ -917,37 +917,111 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
   font-size: 12px;
 }
 
-/* Benchmark bars */
-.bench-row { margin-bottom: 14px; }
-.bench-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; }
+/* Benchmark dual-backend race bars */
+.bench-intro-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.bench-legend {
+  display: flex;
+  gap: 14px;
+  font-size: 12px;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+.bench-row {
+  margin-bottom: 13px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+}
+.bench-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  margin-bottom: 7px;
+}
+.bench-speedup {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.bench-speedup.wasm-win {
+  background: rgba(167, 139, 250, 0.2);
+  color: #ddd6fe;
+  border: 1px solid rgba(167, 139, 250, 0.45);
+}
+.bench-speedup.js-win {
+  background: rgba(56, 189, 248, 0.18);
+  color: #bae6fd;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+}
+.bench-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.bench-track-line {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) 156px;
+  align-items: center;
+  gap: 10px;
+}
+.bench-tag {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.bench-tag.wasm { color: #c4b5fd; }
+.bench-tag.js { color: #7dd3fc; }
+.bench-stat-right {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  text-align: right;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
 .bench-track {
   position: relative;
-  height: 24px;
+  height: 20px;
   background: var(--surface-2);
-  border-radius: 8px;
+  border-radius: 7px;
   overflow: hidden;
   border: 1px solid var(--border);
 }
 .bench-fill {
   height: 100%;
-  background: linear-gradient(90deg, #0284c7, #38bdf8, #34d399);
-  border-radius: 8px;
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  border-radius: 7px;
   transition: width 0.55s var(--ease);
   display: flex;
   align-items: center;
-  padding-left: 10px;
-  font-size: 11px;
+  padding-left: 9px;
+  font-size: 10.5px;
   font-family: var(--mono);
   font-weight: 700;
   color: #041322;
   white-space: nowrap;
   overflow: hidden;
 }
+.bench-fill.wasm {
+  background: linear-gradient(90deg, #6366f1, #a78bfa, #34d399);
+}
 .bench-out-label {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 11px;
+  font-size: 10.5px;
   font-family: var(--mono);
   font-weight: 700;
   color: #cbd5e1;
