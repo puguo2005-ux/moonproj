@@ -1,106 +1,72 @@
 ///|
-test "web_api transform, CRS format conversion, distortion, geodesic, grid, and benchmark" {
-  let t = @web_api.transform_point_json(
-    "EPSG:4326", "EPSG:32650", 116.3974, 39.9093,
+test "web_api flat projection, clipping, ranking, SVG compilation, interop and benchmarks" {
+  let coords : FixedArray[Double] = [116.4, 39.9, -74.0, 40.7, 0.0, 0.0]
+  let out = @web_api.project_flat_carto(
+    "wintri",
+    105.0,
+    15.0,
+    10.0,
+    0.0 / 0.0,
+    0.0 / 0.0,
+    coords,
   )
-  assert_true(t.contains("\"ok\":true"))
-  assert_true(t.contains("448494."))
+  assert_eq(out.length(), 6)
+  assert_true(!out[0].is_nan() && !out[1].is_nan())
 
-  let c = @web_api.convert_crs_json("EPSG:4527", "CGCS2000_Z39")
-  assert_true(c.contains("PROJCS"))
-  assert_true(c.contains("PROJCRS"))
-  assert_true(c.contains("ProjectedCRS"))
-
-  let d = @web_api.compute_distortion_json("EPSG:32650", 117.0, 40.0)
-  assert_true(d.contains("0.9996"))
-
-  let r = @web_api.geodesic_route_json(116.3974, 39.9093, -73.9857, 40.7484, 16)
-  assert_true(r.contains("11010.38"))
-
-  let g = @web_api.grid_encode_all_json(116.3974, 39.9093, 12)
-  assert_true(g.contains("50SMK4849417864"))
-  assert_true(g.contains("OM89ev"))
-
-  let dec = @web_api.grid_decode_json("mgrs", "50SMK4849417864")
-  assert_true(dec.contains("\"ok\":true"))
-
-  let topo = @web_api.topocentric_json(
-    116.3974, 39.9093, 50.0, 118.0, 41.0, 550000.0,
+  let ring : FixedArray[Double] = [
+    75.0, 20.0, 130.0, 20.0, 130.0, 50.0, 75.0, 50.0, 75.0, 20.0,
+  ]
+  let clipped = @web_api.clip_project_ring_flat(
+    "goode",
+    0.0,
+    0.0,
+    0.0,
+    0.0 / 0.0,
+    0.0 / 0.0,
+    ring,
+    60000.0,
   )
-  assert_true(topo.contains("\"above_horizon\":true"))
+  assert_true(clipped.length() >= 8)
 
-  let chk = @web_api.benchmark_batch("EPSG:32650", 1000)
-  assert_true(chk > 0.0)
-}
-
-///|
-test "web_api geodesic circle, polygon metrics, EPSG search, DMS, China shift, and GeoJSON area distortion" {
-  let circ = @web_api.geodesic_circle_json(116.3974, 39.9093, 1000.0, 36)
-  assert_true(circ.contains("\"ok\":true"))
-  assert_true(circ.contains("\"area_km2\":"))
-
-  let pm = @web_api.polygon_metrics_json(
-    "[[[116.0,39.0],[117.0,39.0],[117.0,40.0],[116.0,40.0],[116.0,39.0]]]",
+  let rank_str = @web_api.rank_projections_json(
+    73.0, 18.0, 135.0, 54.0, 12.0, "balanced",
   )
-  assert_true(pm.contains("\"area_km2\":"))
-  assert_true(pm.contains("\"perimeter_km\":"))
+  assert_true(rank_str.contains("\"ok\":true"))
+  assert_true(rank_str.contains("airy_kavrayskiy_rms"))
 
-  let s = @web_api.search_epsg_json("CGCS2000", 10)
-  assert_true(s.contains("4490"))
-
-  let rec = @web_api.recommend_epsg_json(116.3974, 39.9093)
-  assert_true(rec.contains("4527"))
-
-  let dms = @web_api.parse_format_dms_json(
-    "116°23'50.64\"E", "39°54'33.48\"N",
+  let feat_json = "[{\"id\":\"CHN\",\"name\":\"China\",\"rings\":[[[75,20],[130,20],[130,50],[75,50],[75,20]]]}]"
+  let svg_str = @web_api.compile_svg_map_json(
+    "goode",
+    0.0,
+    0.0,
+    0.0,
+    0.0 / 0.0,
+    0.0 / 0.0,
+    "ocean",
+    "Test Map",
+    true,
+    false,
+    "CHN",
+    feat_json,
   )
-  assert_true(dms.contains("116.3974"))
+  assert_true(svg_str.contains("\"ok\":true"))
+  assert_true(svg_str.contains("<svg"))
 
-  let cn = @web_api.china_transform_json("gcj02_to_wgs84", 116.4038, 39.9151)
-  assert_true(cn.contains("\"offset_m\":"))
-
-  let gj_aea = @web_api.reproject_geojson_json(
-    "{\"type\":\"Polygon\",\"coordinates\":[[[100,30],[110,30],[110,40],[100,40],[100,30]]]}",
-    "EPSG:4326", "+proj=aea +lat_1=25 +lat_2=47 +lon_0=105 +ellps=GRS80 +units=m",
-    0.5,
+  let crs_str = @web_api.mooncrs_transform_json(
+    "EPSG:4326", "EPSG:3857", 116.3974, 39.9093,
   )
-  assert_true(gj_aea.contains("\"ellipsoidal_area_km2\":"))
-  assert_true(gj_aea.contains("\"area_distortion_pct\":"))
+  assert_true(crs_str.contains("\"ok\":true"))
+  assert_true(crs_str.contains("report_text"))
 
-  let flat = @web_api.project_flat_coords("EPSG:32650", [
-    116.3974, 39.9093, 121.4737, 31.2304,
-  ])
-  assert_eq(flat.length(), 4)
-  assert_true((flat[0] - 448494.0839).abs() < 0.01)
+  let route_str = @web_api.geodesic_route_json(116.4, 39.9, -74.0, 40.7, 16)
+  assert_true(route_str.contains("\"ok\":true"))
+  assert_true(route_str.contains("geodesic_km"))
 
-  let meas = @web_api.measure_polyline_json(
-    "[[116.3974,39.9093],[121.4737,31.2304],[104.0668,30.5728]]",
-  )
-  assert_true(meas.contains("\"total_km\":"))
-  assert_true(meas.contains("\"area_km2\":"))
+  let cn_str = @web_api.china_convert_json("wgs84_to_gcj02", 116.3974, 39.9093)
+  assert_true(cn_str.contains("\"ok\":true"))
 
-  for cid = 0; cid < 8; cid = cid + 1 {
-    let acc = @web_api.benchmark_case(cid, 50)
-    assert_true(!acc.is_nan() && !acc.is_inf() && acc != -1.0)
+  for cid = 0; cid < 5; cid = cid + 1 {
+    let chk = @web_api.benchmark_case(cid, 40)
+    assert_true(!chk.is_nan())
   }
-
-  let shp_demo = @web_api.convert_vector_json(
-    "demo_shp_cgcs2000", "", "", "auto", "EPSG:4326", "none", "geojson",
-  )
-  assert_true(shp_demo.contains("\"ok\":true"))
-  assert_true(shp_demo.contains("\"format\":\"Shapefile\""))
-  assert_true(shp_demo.contains("\"area_km2\":"))
-
-  // Verify batch flat distortion for WebMercator (equator s~1, 60N s~4, conformal omega~0)
-  // vs Equal Earth (everywhere s~1)
-  let dist_wm = @web_api.compute_distortion_flat("EPSG:3857", [
-    0.0, 0.0, 10.0, 60.0,
-  ])
-  assert_eq(dist_wm.length(), 4)
-  assert_true((dist_wm[0] - 1.0).abs() < 0.02)
-  assert_true((dist_wm[2] - 4.0).abs() < 0.1)
-  assert_true(dist_wm[3] < 0.05)
-
-  let dist_eq = @web_api.compute_distortion_flat("EPSG:8857", [10.0, 60.0])
-  assert_true((dist_eq[0] - 1.0).abs() < 0.01)
 }

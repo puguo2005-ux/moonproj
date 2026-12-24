@@ -1,0 +1,7 @@
+import {
+  "puguo2005-ux/moonproj/types",
+  "puguo2005-ux/moonproj/projections",
+  "wuhaiting321/mooncrs/crs",
+  "ChrisTu117/moongeodesy/geodesic",
+  "ChrisTu117/moongeodesy/cn",
+}

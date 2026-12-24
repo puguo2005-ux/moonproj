@@ -18,9 +18,21 @@ pub const RAD_TO_DEG : Double = 57.2957795130823208768
 
 pub const TWO_PI : Double = 6.28318530717958647692
 
+pub fn clamp(Double, Double, Double) -> Double
+
 pub fn deg_to_rad(Double) -> Double
 
+pub fn great_circle_midpoint(Coord2D, Coord2D) -> Coord2D
+
+pub fn lonlat_to_vec3(Double, Double) -> Vec3
+
 pub fn rad_to_deg(Double) -> Double
+
+pub fn vec3_to_lonlat(Vec3) -> Coord2D
+
+pub fn wrap_lon_deg(Double) -> Double
+
+pub fn wrap_lon_rad(Double) -> Double
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -35,6 +47,26 @@ pub(all) suberror ProjError {
 pub impl Show for ProjError
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BBox {
+  min_x : Double
+  min_y : Double
+  max_x : Double
+  max_y : Double
+}
+pub fn BBox::height(Self) -> Double
+pub fn BBox::new(Double, Double, Double, Double) -> Self
+pub fn BBox::width(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CartoFeature {
+  id : String
+  name : String
+  rings : Array[Array[Coord2D]]
+  fill_override : String?
+}
+pub fn CartoFeature::new(String, String, Array[Array[Coord2D]], fill_override? : String) -> Self
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Coord2D {
   x : Double
@@ -86,6 +118,36 @@ pub fn Ellipsoid::iag75() -> Self
 pub fn Ellipsoid::krassovsky() -> Self
 pub fn Ellipsoid::sphere(Double) -> Self
 pub fn Ellipsoid::wgs84() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProjParams {
+  proj : String
+  datum : Datum
+  lon_0 : Double
+  lat_0 : Double
+  gamma : Double
+  lat_1 : Double?
+  lat_2 : Double?
+  lat_ts : Double?
+  k_0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+  over : Bool
+}
+pub fn ProjParams::new(String, lon_0? : Double, lat_0? : Double, gamma? : Double, lat_1? : Double, lat_2? : Double, lat_ts? : Double, k_0? : Double, x_0? : Double, y_0? : Double, to_meter? : Double, over? : Bool, datum? : Datum) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec3 {
+  x : Double
+  y : Double
+  z : Double
+}
+pub fn Vec3::cross(Self, Self) -> Self
+pub fn Vec3::dot(Self, Self) -> Double
+pub fn Vec3::new(Double, Double, Double) -> Self
+pub fn Vec3::norm(Self) -> Double
+pub fn Vec3::normalize(Self) -> Self
 
 // Type aliases
 

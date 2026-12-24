@@ -41,7 +41,7 @@ pub(all) struct LaeaProj {
 }
 
 ///|
-pub fn LaeaProj::from_params(params : @parser.ProjParams) -> LaeaProj {
+pub fn LaeaProj::from_params(params : @types.ProjParams) -> LaeaProj {
   let ellps = params.datum.ellipsoid
   let e2 = ellps.e2
   let e = e2.sqrt()
@@ -217,7 +217,7 @@ fn conformal_lat(phi : Double, e : Double) -> Double {
 
 ///|
 pub fn StereProj::from_params(
-  params : @parser.ProjParams,
+  params : @types.ProjParams,
 ) -> StereProj raise @types.ProjError {
   let ellps = params.datum.ellipsoid
   let e2 = ellps.e2
@@ -401,7 +401,7 @@ pub(all) struct AeqdProj {
 }
 
 ///|
-pub fn AeqdProj::from_params(params : @parser.ProjParams) -> AeqdProj {
+pub fn AeqdProj::from_params(params : @types.ProjParams) -> AeqdProj {
   let lat_0 = @types.deg_to_rad(params.lat_0)
   {
     a: params.datum.ellipsoid.a,
@@ -502,7 +502,7 @@ pub(all) struct OrthoProj {
 }
 
 ///|
-pub fn OrthoProj::from_params(params : @parser.ProjParams) -> OrthoProj {
+pub fn OrthoProj::from_params(params : @types.ProjParams) -> OrthoProj {
   let lat_0 = @types.deg_to_rad(params.lat_0)
   {
     a: params.datum.ellipsoid.a,
@@ -592,7 +592,7 @@ pub(all) struct GnomProj {
 }
 
 ///|
-pub fn GnomProj::from_params(params : @parser.ProjParams) -> GnomProj {
+pub fn GnomProj::from_params(params : @types.ProjParams) -> GnomProj {
   let lat_0 = @types.deg_to_rad(params.lat_0)
   {
     a: params.datum.ellipsoid.a,

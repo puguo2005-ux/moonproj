@@ -17,7 +17,7 @@ pub(all) struct LccProj {
 
 ///|
 pub fn LccProj::from_params(
-  params : @parser.ProjParams,
+  params : @types.ProjParams,
 ) -> LccProj raise @types.ProjError {
   let lat_1_deg = match params.lat_1 {
     Some(v) => v
@@ -184,7 +184,7 @@ pub(all) struct AeaProj {
 
 ///|
 pub fn AeaProj::from_params(
-  params : @parser.ProjParams,
+  params : @types.ProjParams,
 ) -> AeaProj raise @types.ProjError {
   let lat_1_deg = match params.lat_1 {
     Some(v) => v

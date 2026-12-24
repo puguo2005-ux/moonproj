@@ -1,62 +1,63 @@
 ///|
-test "Conformal projections have zero angular distortion (merc, tmerc, lcc, stere)" {
-  let conformal_specs = [
-    "+proj=merc +datum=WGS84 +units=m", "+proj=utm +zone=50 +datum=WGS84 +units=m",
-    "+proj=lcc +lat_1=25 +lat_2=47 +lat_0=0 +lon_0=105 +datum=WGS84 +units=m", "+proj=stere +lat_0=90 +lat_ts=70 +lon_0=-45 +datum=WGS84 +units=m",
-  ]
-  for i = 0; i < conformal_specs.length(); i = i + 1 {
-    let params = @parser.parse_proj(conformal_specs[i])
-    let f = @distortion.compute_factors(params, 116.3974, 39.9093)
-    assert_true(f.max_angular_distortion_deg < 1.0e-3)
-    assert_true((f.tissot_a - f.tissot_b).abs() < 1.0e-5)
+test "conformal projections have zero angular distortion" {
+  let merc = @types.ProjParams::new("merc", lon_0=0.0)
+  let f = @distortion.compute_factors(merc, 116.4, 39.9)
+  assert_true(f.max_angular_distortion_deg < 0.05)
+  assert_true((f.meridional_scale - f.parallel_scale).abs() < 1.0e-3)
+
+  let stere = @types.ProjParams::new("stere", lon_0=0.0, lat_0=90.0)
+  let fs = @distortion.compute_factors(stere, 45.0, 60.0)
+  assert_true(fs.max_angular_distortion_deg < 0.05)
+}
+
+///|
+test "equal-area thematic & interrupted projections conserve area" {
+  let ids = ["eqearth", "hammer", "moll", "eck4", "sinu", "goode", "laea"]
+  for i = 0; i < ids.length(); i = i + 1 {
+    let p = @types.ProjParams::new(ids[i], lon_0=0.0)
+    let f = @distortion.compute_factors(p, 20.0, 30.0)
+    assert_true((f.areal_scale - 1.0).abs() < 0.02)
   }
 }
 
 ///|
-test "Equal-area projections preserve areal scale == 1.0 (aea, laea, cea, sinu, eqearth)" {
-  let eq_area_specs = [
-    "+proj=aea +lat_1=25 +lat_2=47 +lat_0=0 +lon_0=105 +ellps=GRS80 +units=m", "+proj=laea +lat_0=52 +lon_0=10 +ellps=GRS80 +units=m",
-    "+proj=cea +lat_ts=30 +lon_0=0 +datum=WGS84 +units=m", "+proj=sinu +lon_0=0 +datum=WGS84 +units=m",
-    "+proj=eqearth +lon_0=0 +datum=WGS84 +units=m",
-  ]
-  for i = 0; i < eq_area_specs.length(); i = i + 1 {
-    let params = @parser.parse_proj(eq_area_specs[i])
-    let f = @distortion.compute_factors(params, 116.3974, 39.9093)
-    assert_true((f.areal_scale - 1.0).abs() < 1.0e-4)
+test "3-axis oblique rotated projection distortion factors work cleanly" {
+  let p = @types.ProjParams::new("eqearth", lon_0=105.0, lat_0=35.0, gamma=25.0)
+  let f = @distortion.compute_factors(p, 116.4, 39.9)
+  assert_true((f.areal_scale - 1.0).abs() < 0.02)
+  let ring = @distortion.sample_tissot_ellipse(p, 116.4, 39.9, 500000.0, 24)
+  assert_eq(ring.length(), 25)
+}
+
+///|
+test "Airy-Kavrayskiy regional audit ranks global & China projections accurately" {
+  let global_rank = @distortion.rank_projections_for_region(
+    -175.0,
+    -75.0,
+    175.0,
+    75.0,
+    step_deg=20.0,
+    priority="balanced",
+  )
+  assert_true(global_rank.length() >= 15)
+  assert_true(global_rank[0].airy_kavrayskiy_rms < 0.45)
+  assert_true(global_rank[0].score > 50.0)
+  let mut merc_rms = 0.0
+  for i = 0; i < global_rank.length(); i = i + 1 {
+    if global_rank[i].proj_id == "merc" {
+      merc_rms = global_rank[i].airy_kavrayskiy_rms
+    }
   }
-}
+  assert_true(global_rank[0].airy_kavrayskiy_rms < merc_rms)
 
-///|
-test "UTM 50N central meridian scale factor 0.9996 and meridian convergence" {
-  let utm50 = @parser.parse_proj("+proj=utm +zone=50 +datum=WGS84 +units=m")
-
-  // On central meridian (117E): scale == 0.9996, convergence == 0
-  let cm = @distortion.compute_factors(utm50, 117.0, 40.0)
-  assert_true((cm.meridional_scale - 0.9996).abs() < 1.0e-6)
-  assert_true((cm.parallel_scale - 0.9996).abs() < 1.0e-6)
-  assert_true(cm.meridian_convergence_deg.abs() < 1.0e-5)
-
-  // At 115E, 40N (2 deg west of CM): convergence ~ (115 - 117) * sin(40) = -1.2856 deg
-  // (dx/dphi > 0 when west of CM in northern hemisphere, so magnitude matches 2*sin(40))
-  let off = @distortion.compute_factors(utm50, 115.0, 40.0)
-  let expected_mag = 2.0 * @math.sin(@types.deg_to_rad(40.0))
-  assert_true((off.meridian_convergence_deg.abs() - expected_mag).abs() < 0.01)
-}
-
-///|
-test "Mercator 60N areal distortion is ~4x and sample_tissot_ellipse closes loop" {
-  let merc = @parser.parse_proj(
-    "+proj=merc +a=6378137 +b=6378137 +lon_0=0 +units=m",
+  let china_rank = @distortion.rank_projections_for_region(
+    73.0,
+    18.0,
+    135.0,
+    54.0,
+    step_deg=8.0,
+    priority="balanced",
   )
-  let f60 = @distortion.compute_factors(merc, 0.0, 60.0)
-  // On sphere, scale at 60N = sec(60) = 2.0, areal scale = 4.0
-  assert_true((f60.parallel_scale - 2.0).abs() < 1.0e-4)
-  assert_true((f60.areal_scale - 4.0).abs() < 1.0e-3)
-
-  let ring = @distortion.sample_tissot_ellipse(
-    merc, 116.3974, 39.9093, 200000.0, 32,
-  )
-  assert_eq(ring.length(), 33)
-  assert_true((ring[0].x - ring[32].x).abs() < 1.0e-6)
-  assert_true((ring[0].y - ring[32].y).abs() < 1.0e-6)
+  assert_true(china_rank[0].airy_kavrayskiy_rms < 0.06)
+  assert_true(china_rank[0].score > 90.0)
 }

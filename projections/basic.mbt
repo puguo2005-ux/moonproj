@@ -5,7 +5,7 @@ pub(all) struct LongLatProj {
 }
 
 ///|
-pub fn LongLatProj::from_params(params : @parser.ProjParams) -> LongLatProj {
+pub fn LongLatProj::from_params(params : @types.ProjParams) -> LongLatProj {
   { over: params.over, }
 }
 
@@ -46,7 +46,7 @@ pub(all) struct MercatorProj {
 
 ///|
 pub fn MercatorProj::from_params(
-  params : @parser.ProjParams,
+  params : @types.ProjParams,
 ) -> MercatorProj raise @types.ProjError {
   let ellps = params.datum.ellipsoid
   let e = ellps.e2.sqrt()
@@ -139,7 +139,7 @@ pub(all) struct EquirectangularProj {
 
 ///|
 pub fn EquirectangularProj::from_params(
-  params : @parser.ProjParams,
+  params : @types.ProjParams,
 ) -> EquirectangularProj raise @types.ProjError {
   let phi_ts = match params.lat_ts {
     Some(ts_deg) => @types.deg_to_rad(ts_deg)

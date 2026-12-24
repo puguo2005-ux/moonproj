@@ -16,7 +16,7 @@ pub(all) struct CeaProj {
 
 ///|
 pub fn CeaProj::from_params(
-  params : @parser.ProjParams,
+  params : @types.ProjParams,
 ) -> CeaProj raise @types.ProjError {
   let ellps = params.datum.ellipsoid
   let e2 = ellps.e2
@@ -100,7 +100,7 @@ pub(all) struct CassProj {
 }
 
 ///|
-pub fn CassProj::from_params(params : @parser.ProjParams) -> CassProj {
+pub fn CassProj::from_params(params : @types.ProjParams) -> CassProj {
   let ellps = params.datum.ellipsoid
   let lat_0 = @types.deg_to_rad(params.lat_0)
   let m0 = meridian_arc(lat_0, ellps.a, ellps.e2)
@@ -238,7 +238,7 @@ pub(all) struct EqdcProj {
 
 ///|
 pub fn EqdcProj::from_params(
-  params : @parser.ProjParams,
+  params : @types.ProjParams,
 ) -> EqdcProj raise @types.ProjError {
   let lat_1_deg = match params.lat_1 {
     Some(v) => v
@@ -349,7 +349,7 @@ pub(all) struct PolyProj {
 }
 
 ///|
-pub fn PolyProj::from_params(params : @parser.ProjParams) -> PolyProj {
+pub fn PolyProj::from_params(params : @types.ProjParams) -> PolyProj {
   let ellps = params.datum.ellipsoid
   let lat_0 = @types.deg_to_rad(params.lat_0)
   let m0 = meridian_arc(lat_0, ellps.a, ellps.e2)

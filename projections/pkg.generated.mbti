@@ -3,7 +3,7 @@ package "puguo2005-ux/moonproj/projections"
 
 import {
   "moonbitlang/core/debug",
-  "puguo2005-ux/moonproj/parser",
+  "puguo2005-ux/moonproj/rotation",
   "puguo2005-ux/moonproj/types",
 }
 
@@ -46,7 +46,7 @@ pub(all) struct AeaProj {
   over : Bool
 }
 pub fn AeaProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
-pub fn AeaProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
+pub fn AeaProj::from_params(@types.ProjParams) -> Self raise @types.ProjError
 pub fn AeaProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -62,8 +62,20 @@ pub(all) struct AeqdProj {
   over : Bool
 }
 pub fn AeqdProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
-pub fn AeqdProj::from_params(@parser.ProjParams) -> Self
+pub fn AeqdProj::from_params(@types.ProjParams) -> Self
 pub fn AeqdProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AitoffProj {
+  a : Double
+  lon_0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+}
+pub fn AitoffProj::forward(Self, Double, Double) -> @types.Coord2D
+pub fn AitoffProj::from_params(@types.ProjParams) -> Self
+pub fn AitoffProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum AzimuthalMode {
@@ -71,6 +83,18 @@ pub(all) enum AzimuthalMode {
   SouthPole
   Oblique
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CartoProjection {
+  id : String
+  proj : Projection
+  rotation : @rotation.Rotation3D
+  is_azimuthal : Bool
+  is_interrupted : Bool
+}
+pub fn CartoProjection::forward_deg(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn CartoProjection::from_params(@types.ProjParams) -> Self raise @types.ProjError
+pub fn CartoProjection::inverse_deg(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CassProj {
@@ -85,7 +109,7 @@ pub(all) struct CassProj {
   over : Bool
 }
 pub fn CassProj::forward(Self, Double, Double) -> @types.Coord2D
-pub fn CassProj::from_params(@parser.ProjParams) -> Self
+pub fn CassProj::from_params(@types.ProjParams) -> Self
 pub fn CassProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -102,7 +126,7 @@ pub(all) struct CeaProj {
   over : Bool
 }
 pub fn CeaProj::forward(Self, Double, Double) -> @types.Coord2D
-pub fn CeaProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
+pub fn CeaProj::from_params(@types.ProjParams) -> Self raise @types.ProjError
 pub fn CeaProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -115,7 +139,7 @@ pub(all) struct Eck4Proj {
   over : Bool
 }
 pub fn Eck4Proj::forward(Self, Double, Double) -> @types.Coord2D
-pub fn Eck4Proj::from_params(@parser.ProjParams) -> Self
+pub fn Eck4Proj::from_params(@types.ProjParams) -> Self
 pub fn Eck4Proj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -131,7 +155,7 @@ pub(all) struct EqEarthProj {
   over : Bool
 }
 pub fn EqEarthProj::forward(Self, Double, Double) -> @types.Coord2D
-pub fn EqEarthProj::from_params(@parser.ProjParams) -> Self
+pub fn EqEarthProj::from_params(@types.ProjParams) -> Self
 pub fn EqEarthProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -148,7 +172,7 @@ pub(all) struct EqdcProj {
   over : Bool
 }
 pub fn EqdcProj::forward(Self, Double, Double) -> @types.Coord2D
-pub fn EqdcProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
+pub fn EqdcProj::from_params(@types.ProjParams) -> Self raise @types.ProjError
 pub fn EqdcProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -163,7 +187,7 @@ pub(all) struct EquirectangularProj {
   over : Bool
 }
 pub fn EquirectangularProj::forward(Self, Double, Double) -> @types.Coord2D
-pub fn EquirectangularProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
+pub fn EquirectangularProj::from_params(@types.ProjParams) -> Self raise @types.ProjError
 pub fn EquirectangularProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -179,8 +203,44 @@ pub(all) struct GnomProj {
   over : Bool
 }
 pub fn GnomProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
-pub fn GnomProj::from_params(@parser.ProjParams) -> Self
+pub fn GnomProj::from_params(@types.ProjParams) -> Self
 pub fn GnomProj::inverse(Self, Double, Double) -> @types.Coord2D
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GoodeHomolosineProj {
+  a : Double
+  lon_0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+}
+pub fn GoodeHomolosineProj::forward(Self, Double, Double) -> @types.Coord2D
+pub fn GoodeHomolosineProj::from_params(@types.ProjParams) -> Self
+pub fn GoodeHomolosineProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HammerProj {
+  a : Double
+  lon_0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+}
+pub fn HammerProj::forward(Self, Double, Double) -> @types.Coord2D
+pub fn HammerProj::from_params(@types.ProjParams) -> Self
+pub fn HammerProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Kavrayskiy7Proj {
+  a : Double
+  lon_0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+}
+pub fn Kavrayskiy7Proj::forward(Self, Double, Double) -> @types.Coord2D
+pub fn Kavrayskiy7Proj::from_params(@types.ProjParams) -> Self
+pub fn Kavrayskiy7Proj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LaeaProj {
@@ -201,7 +261,7 @@ pub(all) struct LaeaProj {
   over : Bool
 }
 pub fn LaeaProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
-pub fn LaeaProj::from_params(@parser.ProjParams) -> Self
+pub fn LaeaProj::from_params(@types.ProjParams) -> Self
 pub fn LaeaProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -218,7 +278,7 @@ pub(all) struct LccProj {
   is_sphere : Bool
 }
 pub fn LccProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
-pub fn LccProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
+pub fn LccProj::from_params(@types.ProjParams) -> Self raise @types.ProjError
 pub fn LccProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -226,7 +286,7 @@ pub(all) struct LongLatProj {
   over : Bool
 }
 pub fn LongLatProj::forward(Self, Double, Double) -> @types.Coord2D
-pub fn LongLatProj::from_params(@parser.ProjParams) -> Self
+pub fn LongLatProj::from_params(@types.ProjParams) -> Self
 pub fn LongLatProj::inverse(Self, Double, Double) -> @types.Coord2D
 
 #derive(Eq, @debug.Debug)
@@ -241,7 +301,7 @@ pub(all) struct MercatorProj {
   over : Bool
 }
 pub fn MercatorProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
-pub fn MercatorProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
+pub fn MercatorProj::from_params(@types.ProjParams) -> Self raise @types.ProjError
 pub fn MercatorProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -254,8 +314,20 @@ pub(all) struct MollProj {
   over : Bool
 }
 pub fn MollProj::forward(Self, Double, Double) -> @types.Coord2D
-pub fn MollProj::from_params(@parser.ProjParams) -> Self
+pub fn MollProj::from_params(@types.ProjParams) -> Self
 pub fn MollProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NaturalEarthProj {
+  a : Double
+  lon_0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+}
+pub fn NaturalEarthProj::forward(Self, Double, Double) -> @types.Coord2D
+pub fn NaturalEarthProj::from_params(@types.ProjParams) -> Self
+pub fn NaturalEarthProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct OrthoProj {
@@ -270,7 +342,7 @@ pub(all) struct OrthoProj {
   over : Bool
 }
 pub fn OrthoProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
-pub fn OrthoProj::from_params(@parser.ProjParams) -> Self
+pub fn OrthoProj::from_params(@types.ProjParams) -> Self
 pub fn OrthoProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -285,7 +357,7 @@ pub(all) struct PolyProj {
   over : Bool
 }
 pub fn PolyProj::forward(Self, Double, Double) -> @types.Coord2D
-pub fn PolyProj::from_params(@parser.ProjParams) -> Self
+pub fn PolyProj::from_params(@types.ProjParams) -> Self
 pub fn PolyProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -311,12 +383,16 @@ pub(all) enum Projection {
   EqualEarth(EqEarthProj)
   Robinson(RobinProj)
   VanDerGrinten(VandgProj)
+  NaturalEarth(NaturalEarthProj)
+  WinkelTripel(WinkelTripelProj)
+  Kavrayskiy7(Kavrayskiy7Proj)
+  Hammer(HammerProj)
+  Aitoff(AitoffProj)
+  GoodeHomolosine(GoodeHomolosineProj)
 }
 pub fn Projection::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
-pub fn Projection::forward_deg(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
-pub fn Projection::from_params(@parser.ProjParams) -> Self raise @types.ProjError
+pub fn Projection::from_params(@types.ProjParams) -> Self raise @types.ProjError
 pub fn Projection::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
-pub fn Projection::inverse_deg(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 pub fn Projection::is_geographic(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
@@ -329,7 +405,7 @@ pub(all) struct RobinProj {
   over : Bool
 }
 pub fn RobinProj::forward(Self, Double, Double) -> @types.Coord2D
-pub fn RobinProj::from_params(@parser.ProjParams) -> Self
+pub fn RobinProj::from_params(@types.ProjParams) -> Self
 pub fn RobinProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -343,7 +419,7 @@ pub(all) struct SinuProj {
   over : Bool
 }
 pub fn SinuProj::forward(Self, Double, Double) -> @types.Coord2D
-pub fn SinuProj::from_params(@parser.ProjParams) -> Self
+pub fn SinuProj::from_params(@types.ProjParams) -> Self
 pub fn SinuProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -361,7 +437,7 @@ pub(all) struct StereProj {
   over : Bool
 }
 pub fn StereProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
-pub fn StereProj::from_params(@parser.ProjParams) -> Self raise @types.ProjError
+pub fn StereProj::from_params(@types.ProjParams) -> Self raise @types.ProjError
 pub fn StereProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -389,7 +465,7 @@ pub(all) struct TmercProj {
   b6 : Double
 }
 pub fn TmercProj::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
-pub fn TmercProj::from_params(@parser.ProjParams) -> Self
+pub fn TmercProj::from_params(@types.ProjParams) -> Self
 pub fn TmercProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
@@ -402,8 +478,21 @@ pub(all) struct VandgProj {
   over : Bool
 }
 pub fn VandgProj::forward(Self, Double, Double) -> @types.Coord2D
-pub fn VandgProj::from_params(@parser.ProjParams) -> Self
+pub fn VandgProj::from_params(@types.ProjParams) -> Self
 pub fn VandgProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WinkelTripelProj {
+  a : Double
+  lon_0 : Double
+  cos_phi1 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+}
+pub fn WinkelTripelProj::forward(Self, Double, Double) -> @types.Coord2D
+pub fn WinkelTripelProj::from_params(@types.ProjParams) -> Self
+pub fn WinkelTripelProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 // Type aliases
 

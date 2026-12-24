@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "puguo2005-ux/moonproj/rotation"
+
+import {
+  "moonbitlang/core/debug",
+  "puguo2005-ux/moonproj/types",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Rotation3D {
+  lambda_deg : Double
+  phi_deg : Double
+  gamma_deg : Double
+  dl : Double
+  cos_phi : Double
+  sin_phi : Double
+  cos_gamma : Double
+  sin_gamma : Double
+  is_identity : Bool
+}
+pub fn Rotation3D::forward(Self, Double, Double) -> @types.Coord2D
+pub fn Rotation3D::forward_vec3(Self, @types.Vec3) -> @types.Vec3
+pub fn Rotation3D::from_center(Double, center_lat? : Double, roll_gamma? : Double) -> Self
+pub fn Rotation3D::identity() -> Self
+pub fn Rotation3D::inverse(Self, Double, Double) -> @types.Coord2D
+pub fn Rotation3D::inverse_vec3(Self, @types.Vec3) -> @types.Vec3
+pub fn Rotation3D::new(Double, Double, Double) -> Self
+
+// Type aliases
+
+// Traits

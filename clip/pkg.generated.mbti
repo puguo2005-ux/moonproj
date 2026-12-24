@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "puguo2005-ux/moonproj/clip"
+
+import {
+  "puguo2005-ux/moonproj/rotation",
+  "puguo2005-ux/moonproj/types",
+}
+
+// Values
+pub fn clip_polygon_antimeridian(Array[@types.Coord2D], @rotation.Rotation3D, min_lat? : Double, max_lat? : Double, limit_dlon? : Double) -> Array[Array[@types.Coord2D]]
+
+pub fn clip_polygon_circle(Array[@types.Coord2D], @rotation.Rotation3D, Double) -> Array[Array[@types.Coord2D]]
+
+pub fn clip_polygon_extent(Array[@types.Coord2D], @types.BBox) -> Array[@types.Coord2D]
+
+pub fn clip_polygon_lobe(Array[@types.Coord2D], @rotation.Rotation3D, Double, Double, Double, Double) -> Array[Array[@types.Coord2D]]
+
+pub fn clip_polyline_antimeridian(Array[@types.Coord2D], @rotation.Rotation3D, min_lat? : Double, max_lat? : Double, limit_dlon? : Double) -> Array[Array[@types.Coord2D]]
+
+pub fn clip_polyline_circle(Array[@types.Coord2D], @rotation.Rotation3D, Double) -> Array[Array[@types.Coord2D]]
+
+pub fn clip_polyline_extent(Array[@types.Coord2D], @types.BBox) -> Array[Array[@types.Coord2D]]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

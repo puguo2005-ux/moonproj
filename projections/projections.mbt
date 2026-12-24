@@ -1,5 +1,6 @@
 ///|
-/// Unified projection enum dispatching forward and inverse transformations.
+/// Unified cartographic projection enum dispatching forward and inverse transformations
+/// across 27 projections (Global Thematic, Compromise, Interrupted, Azimuthal, Conic & Cylindrical).
 #derive(Debug, Eq)
 pub(all) enum Projection {
   LongLat(LongLatProj)
@@ -23,12 +24,18 @@ pub(all) enum Projection {
   EqualEarth(EqEarthProj)
   Robinson(RobinProj)
   VanDerGrinten(VandgProj)
+  NaturalEarth(NaturalEarthProj)
+  WinkelTripel(WinkelTripelProj)
+  Kavrayskiy7(Kavrayskiy7Proj)
+  Hammer(HammerProj)
+  Aitoff(AitoffProj)
+  GoodeHomolosine(GoodeHomolosineProj)
 }
 
 ///|
-/// Instantiate a `Projection` from parsed `ProjParams`.
+/// Instantiate a `Projection` from strongly-typed `@types.ProjParams`.
 pub fn Projection::from_params(
-  params : @parser.ProjParams,
+  params : @types.ProjParams,
 ) -> Projection raise @types.ProjError {
   match params.proj {
     "longlat" | "latlong" =>
@@ -57,12 +64,19 @@ pub fn Projection::from_params(
     "eqearth" => Projection::EqualEarth(EqEarthProj::from_params(params))
     "robin" => Projection::Robinson(RobinProj::from_params(params))
     "vandg" => Projection::VanDerGrinten(VandgProj::from_params(params))
+    "natearth" =>
+      Projection::NaturalEarth(NaturalEarthProj::from_params(params))
+    "wintri" => Projection::WinkelTripel(WinkelTripelProj::from_params(params))
+    "kav7" => Projection::Kavrayskiy7(Kavrayskiy7Proj::from_params(params))
+    "hammer" => Projection::Hammer(HammerProj::from_params(params))
+    "aitoff" => Projection::Aitoff(AitoffProj::from_params(params))
+    "goode" =>
+      Projection::GoodeHomolosine(GoodeHomolosineProj::from_params(params))
     other => raise @types.ProjError::UnsupportedProjection(other)
   }
 }
 
 ///|
-/// Whether this projection represents geographic (longitude/latitude) coordinates.
 pub fn Projection::is_geographic(self : Projection) -> Bool {
   match self {
     Projection::LongLat(_) => true
@@ -71,7 +85,7 @@ pub fn Projection::is_geographic(self : Projection) -> Bool {
 }
 
 ///|
-/// Forward project `(lon_rad, lat_rad)` into projection coordinates (meters/units, or radians for `LongLat`).
+/// Forward project `(lon_rad, lat_rad)` into projection coordinates (meters/units).
 pub fn Projection::forward(
   self : Projection,
   lon_rad : Double,
@@ -99,6 +113,12 @@ pub fn Projection::forward(
     Projection::EqualEarth(p) => p.forward(lon_rad, lat_rad)
     Projection::Robinson(p) => p.forward(lon_rad, lat_rad)
     Projection::VanDerGrinten(p) => p.forward(lon_rad, lat_rad)
+    Projection::NaturalEarth(p) => p.forward(lon_rad, lat_rad)
+    Projection::WinkelTripel(p) => p.forward(lon_rad, lat_rad)
+    Projection::Kavrayskiy7(p) => p.forward(lon_rad, lat_rad)
+    Projection::Hammer(p) => p.forward(lon_rad, lat_rad)
+    Projection::Aitoff(p) => p.forward(lon_rad, lat_rad)
+    Projection::GoodeHomolosine(p) => p.forward(lon_rad, lat_rad)
   }
 }
 
@@ -131,36 +151,11 @@ pub fn Projection::inverse(
     Projection::EqualEarth(p) => p.inverse(x, y)
     Projection::Robinson(p) => p.inverse(x, y)
     Projection::VanDerGrinten(p) => p.inverse(x, y)
+    Projection::NaturalEarth(p) => p.inverse(x, y)
+    Projection::WinkelTripel(p) => p.inverse(x, y)
+    Projection::Kavrayskiy7(p) => p.inverse(x, y)
+    Projection::Hammer(p) => p.inverse(x, y)
+    Projection::Aitoff(p) => p.inverse(x, y)
+    Projection::GoodeHomolosine(p) => p.inverse(x, y)
   }
-}
-
-///|
-/// Convenience forward projection taking geographic degrees `(lon_deg, lat_deg)`.
-pub fn Projection::forward_deg(
-  self : Projection,
-  lon_deg : Double,
-  lat_deg : Double,
-) -> @types.Coord2D raise @types.ProjError {
-  let out = self.forward(@types.deg_to_rad(lon_deg), @types.deg_to_rad(lat_deg))
-  if self.is_geographic() {
-    @types.Coord2D::new(@types.rad_to_deg(out.x), @types.rad_to_deg(out.y))
-  } else {
-    out
-  }
-}
-
-///|
-/// Convenience inverse projection returning geographic degrees `(lon_deg, lat_deg)`.
-pub fn Projection::inverse_deg(
-  self : Projection,
-  x : Double,
-  y : Double,
-) -> @types.Coord2D raise @types.ProjError {
-  let (in_x, in_y) = if self.is_geographic() {
-    (@types.deg_to_rad(x), @types.deg_to_rad(y))
-  } else {
-    (x, y)
-  }
-  let rad = self.inverse(in_x, in_y)
-  @types.Coord2D::new(@types.rad_to_deg(rad.x), @types.rad_to_deg(rad.y))
 }

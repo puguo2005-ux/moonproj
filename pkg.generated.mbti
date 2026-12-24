@@ -2,64 +2,47 @@
 package "puguo2005-ux/moonproj"
 
 import {
-  "moonbitlang/core/debug",
-  "puguo2005-ux/moonproj/parser",
+  "puguo2005-ux/moonproj/distortion",
+  "puguo2005-ux/moonproj/interop",
   "puguo2005-ux/moonproj/projections",
-  "puguo2005-ux/moonproj/registry",
+  "puguo2005-ux/moonproj/render",
+  "puguo2005-ux/moonproj/resample",
+  "puguo2005-ux/moonproj/rotation",
   "puguo2005-ux/moonproj/types",
 }
 
 // Values
-pub fn ecef_to_geodetic_wgs84(@types.Coord3D) -> @types.Coord3D
+pub fn audit_region(@types.ProjParams, Double, Double, Double, Double, step_deg? : Double) -> @distortion.RegionAudit
 
-pub fn format_dms(Double, Bool, precision? : Int32) -> String
+pub fn clip_and_project_polygon(@types.ProjParams, Array[@types.Coord2D], tolerance_m? : Double) -> Array[Array[@types.Coord2D]] raise @types.ProjError
 
-pub fn geodetic_to_ecef_wgs84(Double, Double, Double) -> @types.Coord3D
+pub fn clip_polygon_circle(Array[@types.Coord2D], @rotation.Rotation3D, Double) -> Array[Array[@types.Coord2D]]
 
-pub fn parse_dms(String) -> Double raise @types.ProjError
+pub fn distortion_at(@types.ProjParams, Double, Double) -> @distortion.DistortionFactors raise @types.ProjError
 
-pub fn recommend_epsg(Double, Double) -> Array[@registry.EpsgInfo]
+pub fn geodesic_route(Double, Double, Double, Double, steps? : Int32) -> @interop.RouteAnalysis
 
-pub fn search_epsg(String, limit? : Int32) -> Array[@registry.EpsgInfo]
+pub fn graticule(step_lon? : Double, step_lat? : Double) -> @resample.GraticuleLines
 
-pub fn transform(String, String, Double, Double) -> @types.Coord2D raise @types.ProjError
+pub fn list_projections() -> Array[String]
 
-pub fn transform_datum_deg(Double, Double, Double, @types.Datum, @types.Datum) -> @types.Coord3D
+pub fn mooncrs_transform(String, String, Double, Double) -> @interop.CrsReportResult raise @types.ProjError
+
+pub fn params(String, lon_0? : Double, lat_0? : Double, gamma? : Double, lat_1? : Double, lat_2? : Double, lat_ts? : Double, k_0? : Double, x_0? : Double, y_0? : Double, to_meter? : Double) -> @types.ProjParams
+
+pub fn projection(@types.ProjParams) -> @projections.CartoProjection raise @types.ProjError
+
+pub fn rank_projections(Double, Double, Double, Double, step_deg? : Double, priority? : String) -> Array[@distortion.RegionAudit]
+
+pub fn render_svg_map(@types.ProjParams, Array[@types.CartoFeature], config? : @render.SvgMapConfig) -> String raise @types.ProjError
+
+pub fn rotation_from_center(Double, center_lat? : Double, roll_gamma? : Double) -> @rotation.Rotation3D
+
+pub let version : String
 
 // Errors
 
 // Types and methods
-#derive(Eq, @debug.Debug)
-pub struct CRS {
-  params : @parser.ProjParams
-  projection : @projections.Projection
-}
-pub fn CRS::datum(Self) -> @types.Datum
-pub fn CRS::from_epsg(Int32) -> Self raise @types.ProjError
-pub fn CRS::from_proj(String) -> Self raise @types.ProjError
-pub fn CRS::from_projjson(String) -> Self raise @types.ProjError
-pub fn CRS::from_str(String) -> Self raise @types.ProjError
-pub fn CRS::from_wkt1(String) -> Self raise @types.ProjError
-pub fn CRS::from_wkt2(String) -> Self raise @types.ProjError
-pub fn CRS::is_geographic(Self) -> Bool
-pub fn CRS::proj_name(Self) -> String
-pub fn CRS::to_projjson(Self, name? : String, indent? : Int32) -> String
-pub fn CRS::to_wkt1(Self, name? : String) -> String
-pub fn CRS::to_wkt2(Self, name? : String) -> String
-
-#derive(Eq, @debug.Debug)
-pub struct Transformer {
-  src : CRS
-  dst : CRS
-  need_datum_shift : Bool
-}
-pub fn Transformer::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
-pub fn Transformer::forward_batch(Self, Array[@types.Coord2D]) -> Array[@types.Coord2D] raise @types.ProjError
-pub fn Transformer::from_epsg(Int32, Int32) -> Self raise @types.ProjError
-pub fn Transformer::from_str(String, String) -> Self raise @types.ProjError
-pub fn Transformer::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
-pub fn Transformer::inverse_batch(Self, Array[@types.Coord2D]) -> Array[@types.Coord2D] raise @types.ProjError
-pub fn Transformer::new(CRS, CRS) -> Self
 
 // Type aliases
 

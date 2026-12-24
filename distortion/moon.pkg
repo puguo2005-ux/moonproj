@@ -1,6 +1,5 @@
 import {
   "moonbitlang/core/math",
   "puguo2005-ux/moonproj/types",
-  "puguo2005-ux/moonproj/parser",
   "puguo2005-ux/moonproj/projections",
 }

@@ -1,17 +1,12 @@
 import {
   "moonbitlang/core/json",
   "puguo2005-ux/moonproj/types",
-  "puguo2005-ux/moonproj/parser",
-  "puguo2005-ux/moonproj/registry",
+  "puguo2005-ux/moonproj/rotation",
+  "puguo2005-ux/moonproj/clip",
+  "puguo2005-ux/moonproj/projections",
   "puguo2005-ux/moonproj/distortion",
-  "puguo2005-ux/moonproj/pipeline",
-  "puguo2005-ux/moonproj/geodesic",
-  "puguo2005-ux/moonproj/topocentric",
-  "puguo2005-ux/moonproj/grid",
-  "puguo2005-ux/moonproj/china",
-  "puguo2005-ux/moonproj/geojson",
-  "puguo2005-ux/moonproj/formats",
-  "puguo2005-ux/moonproj",
+  "puguo2005-ux/moonproj/render",
+  "puguo2005-ux/moonproj/interop",
 }
 
 pkgtype(kind: "foreign_library")

@@ -3,14 +3,19 @@ package "puguo2005-ux/moonproj/distortion"
 
 import {
   "moonbitlang/core/debug",
-  "puguo2005-ux/moonproj/parser",
   "puguo2005-ux/moonproj/types",
 }
 
 // Values
-pub fn compute_factors(@parser.ProjParams, Double, Double) -> DistortionFactors raise @types.ProjError
+pub fn audit_region(@types.ProjParams, Double, Double, Double, Double, step_deg? : Double) -> RegionAudit
 
-pub fn sample_tissot_ellipse(@parser.ProjParams, Double, Double, Double, Int32) -> Array[@types.Coord2D] raise @types.ProjError
+pub fn compute_factors(@types.ProjParams, Double, Double) -> DistortionFactors raise @types.ProjError
+
+pub fn optimal_params_for_region(String, Double, Double, Double, Double) -> @types.ProjParams
+
+pub fn rank_projections_for_region(Double, Double, Double, Double, step_deg? : Double, priority? : String) -> Array[RegionAudit]
+
+pub fn sample_tissot_ellipse(@types.ProjParams, Double, Double, Double, Int32) -> Array[@types.Coord2D] raise @types.ProjError
 
 // Errors
 
@@ -25,6 +30,21 @@ pub(all) struct DistortionFactors {
   max_angular_distortion_deg : Double
   meridian_convergence_deg : Double
   ellipse_angle_rad : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RegionAudit {
+  proj_id : String
+  proj_name : String
+  category : String
+  sample_count : Int32
+  coverage_pct : Double
+  airy_kavrayskiy_rms : Double
+  rms_area_log2 : Double
+  rms_angular_deg : Double
+  max_area_ratio : Double
+  max_angular_deg : Double
+  score : Double
 }
 
 // Type aliases

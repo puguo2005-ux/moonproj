@@ -31,13 +31,14 @@ function normBuildOpts(a, b) {
   if (typeof a === "object" && a !== null) {
     return {
       lon0: a.lon0 ?? 105,
-      lat0: a.lat0 ?? 32,
+      lat0: a.lat0 ?? 0,
+      gamma: a.gamma ?? 0,
       lat1: a.lat1 ?? 25,
       lat2: a.lat2 ?? 47,
       latTs: a.latTs ?? 30,
     };
   }
-  return { lon0: a ?? 105, lat0: b ?? 32, lat1: 25, lat2: 47, latTs: 30 };
+  return { lon0: a ?? 105, lat0: b ?? 0, gamma: 0, lat1: 25, lat2: 47, latTs: 30 };
 }
 
 export const PROJECTION_CATALOG = [
@@ -108,82 +109,172 @@ export const PROJECTION_CATALOG = [
     note: "球面任意大圆最短航线在此投影上都是一条绝对直线，远洋大圆导航经典图种。",
   },
 
-  // Pseudocylindrical Global
+  // Global Thematic, Compromise & Interrupted (MoonBit Cartographic Core)
   {
-    id: "eqearth",
-    group: "伪圆柱全球专题",
-    name: "Equal Earth (现代等面积 · EPSG:8857)",
-    hasLat0: false,
-    paramMode: "lon_only",
+    id: "wintri",
+    group: "全球专题与折中 / 中断投影",
+    name: "Winkel Tripel (国家地理官方世界投影 · 3轴旋转)",
+    hasLat0: true,
+    hasGamma: true,
+    paramMode: "thematic",
     globalFrame: "outline",
     build: (a, b) => {
       const o = normBuildOpts(a, b);
-      return `+proj=eqearth +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+      return `proj=wintri lon_0=${o.lon0} lat_0=${o.lat0} gamma=${o.gamma || 0}`;
     },
-    note: "2018 现代椭球等面积世界投影，兼具优雅大陆轮廓与严格面积守恒（s = 1.0000）。",
+    note: "美国国家地理学会 1998 至今官方世界投影！面积、方向、距离三重误差之和最小，支持 3 轴球面斜轴旋转。",
+  },
+  {
+    id: "natearth",
+    group: "全球专题与折中 / 中断投影",
+    name: "Natural Earth (现代多项式折中世界图 · 3轴旋转)",
+    hasLat0: true,
+    hasGamma: true,
+    paramMode: "thematic",
+    globalFrame: "outline",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `proj=natearth lon_0=${o.lon0} lat_0=${o.lat0} gamma=${o.gamma || 0}`;
+    },
+    note: "Tom Patterson 设计的现代伪圆柱折中投影，平滑圆角与极低综合畸变，专为全球专题数据可视化打造。",
+  },
+  {
+    id: "goode",
+    group: "全球专题与折中 / 中断投影",
+    name: "Goode Homolosine (六瓣中断等面积世界图)",
+    hasLat0: false,
+    hasGamma: false,
+    paramMode: "lon_only",
+    globalFrame: "goode",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `proj=goode lon_0=${o.lon0}`;
+    },
+    note: "经典「剥橘子皮」6 瓣中断等面积世界投影（40°44' 处正弦与摩尔魏特无缝拼接），将形变切口藏于大洋！",
+  },
+  {
+    id: "eqearth",
+    group: "全球专题与折中 / 中断投影",
+    name: "Equal Earth (现代等面积 · EPSG:8857 · 3轴旋转)",
+    hasLat0: true,
+    hasGamma: true,
+    paramMode: "thematic",
+    globalFrame: "outline",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `proj=eqearth lon_0=${o.lon0} lat_0=${o.lat0} gamma=${o.gamma || 0}`;
+    },
+    note: "2018 现代椭球等面积世界投影，兼具优雅大陆轮廓、严格面积守恒（s = 1.0000）与 3 轴斜轴旋转。",
+  },
+  {
+    id: "kav7",
+    group: "全球专题与折中 / 中断投影",
+    name: "Kavrayskiy VII (最小综合变形伪圆柱 · 3轴旋转)",
+    hasLat0: true,
+    hasGamma: true,
+    paramMode: "thematic",
+    globalFrame: "outline",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `proj=kav7 lon_0=${o.lon0} lat_0=${o.lat0} gamma=${o.gamma || 0}`;
+    },
+    note: "以极简解析公式取得全球 Airy-Kavrayskiy 综合畸变排行榜前列的折中投影。",
+  },
+  {
+    id: "hammer",
+    group: "全球专题与折中 / 中断投影",
+    name: "Hammer (等面积修正方位世界图 · 3轴旋转)",
+    hasLat0: true,
+    hasGamma: true,
+    paramMode: "thematic",
+    globalFrame: "outline",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `proj=hammer lon_0=${o.lon0} lat_0=${o.lat0} gamma=${o.gamma || 0}`;
+    },
+    note: "将 Lambert 方位等面积沿赤道拉展而成的 2:1 椭圆全球等面积投影（s = 1.0000），高纬斜切远小于摩尔魏特。",
+  },
+  {
+    id: "aitoff",
+    group: "全球专题与折中 / 中断投影",
+    name: "Aitoff (修正方位折中世界图 · 3轴旋转)",
+    hasLat0: true,
+    hasGamma: true,
+    paramMode: "thematic",
+    globalFrame: "outline",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `proj=aitoff lon_0=${o.lon0} lat_0=${o.lat0} gamma=${o.gamma || 0}`;
+    },
+    note: "David Aitoff 修正方位等距世界投影，是 Winkel Tripel 的两大母投影之一。",
   },
   {
     id: "robin",
-    group: "伪圆柱全球专题",
-    name: "Robinson (国家地理经典世界图)",
-    hasLat0: false,
-    paramMode: "lon_only",
+    group: "全球专题与折中 / 中断投影",
+    name: "Robinson (经典折中世界图 · 3轴旋转)",
+    hasLat0: true,
+    hasGamma: true,
+    paramMode: "thematic",
     globalFrame: "outline",
     build: (a, b) => {
       const o = normBuildOpts(a, b);
-      return `+proj=robin +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+      return `proj=robin lon_0=${o.lon0} lat_0=${o.lat0} gamma=${o.gamma || 0}`;
     },
-    note: "视觉最均衡的折衷世界投影，采用 OSGeo/PROJ 官方 5° 分段插值表精确复现。",
+    note: "视觉均衡的经典折衷世界投影，采用 OSGeo 官方 5° 分段插值表并扩展支持 3 轴球面旋转。",
   },
   {
     id: "moll",
-    group: "伪圆柱全球专题",
-    name: "Mollweide (摩尔魏特等面积椭圆)",
-    hasLat0: false,
-    paramMode: "lon_only",
+    group: "全球专题与折中 / 中断投影",
+    name: "Mollweide (摩尔魏特等面积椭圆 · 3轴旋转)",
+    hasLat0: true,
+    hasGamma: true,
+    paramMode: "thematic",
     globalFrame: "outline",
     build: (a, b) => {
       const o = normBuildOpts(a, b);
-      return `+proj=moll +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+      return `proj=moll lon_0=${o.lon0} lat_0=${o.lat0} gamma=${o.gamma || 0}`;
     },
     note: "经典 2:1 椭圆全球等面积投影，广泛用于天体物理宇宙微波背景与全球生态分布图。",
   },
   {
     id: "eck4",
-    group: "伪圆柱全球专题",
+    group: "全球专题与折中 / 中断投影",
     name: "Eckert IV (埃克特四号等面积)",
-    hasLat0: false,
-    paramMode: "lon_only",
+    hasLat0: true,
+    hasGamma: true,
+    paramMode: "thematic",
     globalFrame: "outline",
     build: (a, b) => {
       const o = normBuildOpts(a, b);
-      return `+proj=eck4 +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+      return `proj=eck4 lon_0=${o.lon0} lat_0=${o.lat0} gamma=${o.gamma || 0}`;
     },
     note: "两极拉成赤道半长的平行直线，极大缓解高纬度大陆的剪切挤压且严格等面积。",
   },
   {
     id: "sinu",
-    group: "伪圆柱全球专题",
+    group: "全球专题与折中 / 中断投影",
     name: "Sinusoidal (MODIS 正弦等面积)",
-    hasLat0: false,
-    paramMode: "lon_only",
+    hasLat0: true,
+    hasGamma: true,
+    paramMode: "thematic",
     globalFrame: "outline",
     build: (a, b) => {
       const o = normBuildOpts(a, b);
-      return `+proj=sinu +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+      return `proj=sinu lon_0=${o.lon0} lat_0=${o.lat0} gamma=${o.gamma || 0}`;
     },
     note: "NASA MODIS 卫星陆地遥感产品官方正弦等面积分幅网格投影。",
   },
   {
     id: "vandg",
-    group: "伪圆柱全球专题",
+    group: "全球专题与折中 / 中断投影",
     name: "Van der Grinten I (圆形世界图)",
     hasLat0: false,
+    hasGamma: false,
     paramMode: "lon_only",
     globalFrame: "outline",
     build: (a, b) => {
       const o = normBuildOpts(a, b);
-      return `+proj=vandg +lon_0=${o.lon0} +datum=WGS84 +units=m`;
+      return `proj=vandg lon_0=${o.lon0}`;
     },
     note: "将整个地球映入一个完整圆盘内的经典折衷世界地图投影。",
   },
@@ -413,6 +504,28 @@ export function buildOceanOutline(lon0, maxLat = 89.5) {
   for (let off = 180 - eps; off >= -180 + eps; off -= 6) ring.push([wrap(lon0 + off), -maxLat]);
   ring.push([west, -maxLat]);
   return [ring];
+}
+
+const GOODE_LOBES = [
+  [-179.9, -40.0, 0.0, 89.2],
+  [-40.0, 179.9, 0.0, 89.2],
+  [-179.9, -100.0, -89.2, 0.0],
+  [-100.0, -20.0, -89.2, 0.0],
+  [-20.0, 80.0, -89.2, 0.0],
+  [80.0, 179.9, -89.2, 0.0],
+];
+
+export function buildGoodeOutlines(lon0 = 0) {
+  const wrap = (d) => (((d + 180) % 360) + 360) % 360 - 180;
+  return GOODE_LOBES.map(([x0, x1, y0, y1]) => {
+    const ring = [];
+    for (let y = y0; y <= y1; y += 3) ring.push([wrap(lon0 + x0), Math.min(y, y1)]);
+    for (let x = x0; x <= x1; x += 6) ring.push([wrap(lon0 + Math.min(x, x1)), y1]);
+    for (let y = y1; y >= y0; y -= 3) ring.push([wrap(lon0 + x1), Math.max(y, y0)]);
+    for (let x = x1; x >= x0; x -= 6) ring.push([wrap(lon0 + Math.max(x, x0)), y0]);
+    ring.push(ring[0]);
+    return ring;
+  });
 }
 
 // ==================== CARTOGRAPHIC POLYGON CLIPPING & HIT-TEST ENGINE ====================
@@ -795,8 +908,118 @@ function clipRingSphere(meta, cx, cy, cz, ex, ey, ez, nx, ny, nz, minCosC) {
   return [ring];
 }
 
-function clipMetasForProjection(metas, projId, lon0, lat0, conicSign = 1) {
+function clipPolyY(pts, bound, keepLess) {
+  const n = pts.length;
+  if (n === 0) return [];
   const out = [];
+  let prev = pts[n - 1];
+  let prevIn = keepLess ? prev[1] <= bound : prev[1] >= bound;
+  for (let i = 0; i < n; i++) {
+    const cur = pts[i];
+    const curIn = keepLess ? cur[1] <= bound : cur[1] >= bound;
+    if (curIn !== prevIn) {
+      const dy = cur[1] - prev[1];
+      const t = Math.abs(dy) > 1e-12 ? (bound - prev[1]) / dy : 0.5;
+      out.push([prev[0] + t * (cur[0] - prev[0]), bound]);
+    }
+    if (curIn) out.push(cur);
+    prev = cur;
+    prevIn = curIn;
+  }
+  return out;
+}
+
+function clipRingGoodeLobes(meta, lon0) {
+  const basePieces = clipRing2D(meta, lon0, -89.2, 89.2, 179.92);
+  const out = [];
+  for (const piece of basePieces) {
+    // Convert piece back into relative dlon in [-180, 180]
+    const rel = [];
+    for (let i = 0; i < piece.length - 1; i++) {
+      rel.push([wrap180(piece[i][0] - lon0), piece[i][1]]);
+    }
+    if (rel.length < 3) continue;
+    for (const [x0, x1, y0, y1] of GOODE_LOBES) {
+      let c = clipPolyX(rel, x0, false);
+      c = clipPolyX(c, x1, true);
+      c = clipPolyY(c, y0, false);
+      c = clipPolyY(c, y1, true);
+      if (c.length >= 3) {
+        const ring = c.map(([dx, lat]) => [wrap180(lon0 + clamp(dx, x0 + 1e-4, x1 - 1e-4)), lat]);
+        ring.push([ring[0][0], ring[0][1]]);
+        out.push(ring);
+      }
+    }
+  }
+  return out;
+}
+
+function clipRing3AxisRotated(meta, lon0, lat0, gamma, minLat, maxLat, limitDLon) {
+  const dl = -lon0 * DEG2RAD;
+  const dp = -lat0 * DEG2RAD;
+  const dg = gamma * DEG2RAD;
+  const cosP = Math.cos(dp), sinP = Math.sin(dp);
+  const cosG = Math.cos(dg), sinG = Math.sin(dg);
+  const rotPts = [];
+  const openLen = meta.clean.length - 1;
+  for (let i = 0; i < openLen; i++) {
+    const [lon, lat] = meta.clean[i];
+    const lam = wrap180(lon - lon0) * DEG2RAD;
+    const phi = lat * DEG2RAD;
+    const cp = Math.cos(phi);
+    const x = Math.cos(lam) * cp, y = Math.sin(lam) * cp, z = Math.sin(phi);
+    const k = z * cosP + x * sinP;
+    const x1 = x * cosP - z * sinP;
+    const y1 = y * cosG - k * sinG;
+    const z1 = k * cosG + y * sinG;
+    rotPts.push([Math.atan2(y1, x1) * RAD2DEG, Math.asin(clamp(z1, -1, 1)) * RAD2DEG]);
+  }
+  if (rotPts.length < 3) return [];
+  const invRot = (rLon, rLat) => {
+    const lam = rLon * DEG2RAD, phi = rLat * DEG2RAD;
+    const cp = Math.cos(phi);
+    const x1 = Math.cos(lam) * cp, y1 = Math.sin(lam) * cp, z1 = Math.sin(phi);
+    const k = z1 * cosG - y1 * sinG;
+    const y = y1 * cosG + z1 * sinG;
+    const x = x1 * cosP + k * sinP;
+    const z = k * cosP - x1 * sinP;
+    return [wrap180(Math.atan2(y, x) * RAD2DEG - dl * RAD2DEG), Math.asin(clamp(z, -1, 1)) * RAD2DEG];
+  };
+  const unwrapped = [];
+  let curX = rotPts[0][0], minX = curX, maxX = curX;
+  unwrapped.push([curX, rotPts[0][1]]);
+  for (let i = 1; i < rotPts.length; i++) {
+    curX += wrap180(rotPts[i][0] - rotPts[i - 1][0]);
+    if (curX < minX) minX = curX;
+    if (curX > maxX) maxX = curX;
+    unwrapped.push([curX, rotPts[i][1]]);
+  }
+  const pieces = [];
+  for (const sh of [-360, 0, 360]) {
+    if (maxX + sh < -limitDLon || minX + sh > limitDLon) continue;
+    const shifted = unwrapped.map(([rx, ry]) => [rx + sh, ry]);
+    let c = clipPolyX(shifted, -limitDLon, false);
+    c = clipPolyX(c, limitDLon, true);
+    c = clipPolyY(c, minLat, false);
+    c = clipPolyY(c, maxLat, true);
+    if (c.length >= 3) {
+      const geoRing = c.map(([rx, ry]) => invRot(rx, ry));
+      geoRing.push([geoRing[0][0], geoRing[0][1]]);
+      pieces.push(geoRing);
+    }
+  }
+  return pieces;
+}
+
+function clipMetasForProjection(metas, projId, lon0, lat0, conicSign = 1, gamma = 0) {
+  const out = [];
+  if (projId === "goode") {
+    for (const meta of metas) {
+      const pieces = clipRingGoodeLobes(meta, lon0);
+      for (const p of pieces) out.push(p);
+    }
+    return out;
+  }
   if (projId === "ortho" || projId === "gnom" || projId === "stere" || projId === "laea" || projId === "aeqd") {
     const minCosC =
       projId === "ortho" ? 0.002 :
@@ -829,16 +1052,27 @@ function clipMetasForProjection(metas, projId, lon0, lat0, conicSign = 1) {
     }
   }
   const limitDLon = (projId === "tmerc" || projId === "cass") ? 72 : 179.92;
+  const isConic = projId === "lcc" || projId === "aea" || projId === "eqdc" || projId === "poly";
+  const use3Axis = !isConic && (Math.abs(lat0) > 1e-6 || Math.abs(gamma) > 1e-6);
   for (const meta of metas) {
-    const pieces = clipRing2D(meta, lon0, minLat, maxLat, limitDLon);
+    const pieces = use3Axis
+      ? clipRing3AxisRotated(meta, lon0, lat0, gamma, minLat, maxLat, limitDLon)
+      : clipRing2D(meta, lon0, minLat, maxLat, limitDLon);
     for (const p of pieces) out.push(p);
   }
   return out;
 }
 
-function clipMetasWithOwners(metas, projId, lon0, lat0, conicSign = 1) {
+function clipMetasWithOwners(metas, projId, lon0, lat0, conicSign = 1, gamma = 0) {
   const polys = [];
   const owners = [];
+  if (projId === "goode") {
+    for (const meta of metas) {
+      const pieces = clipRingGoodeLobes(meta, lon0);
+      for (const p of pieces) { polys.push(p); owners.push(meta.ownerIdx ?? -1); }
+    }
+    return { polys, owners };
+  }
   if (projId === "ortho" || projId === "gnom" || projId === "stere" || projId === "laea" || projId === "aeqd") {
     const minCosC =
       projId === "ortho" ? 0.002 :
@@ -871,15 +1105,19 @@ function clipMetasWithOwners(metas, projId, lon0, lat0, conicSign = 1) {
     }
   }
   const limitDLon = (projId === "tmerc" || projId === "cass") ? 72 : 179.92;
+  const isConic = projId === "lcc" || projId === "aea" || projId === "eqdc" || projId === "poly";
+  const use3Axis = !isConic && (Math.abs(lat0) > 1e-6 || Math.abs(gamma) > 1e-6);
   for (const meta of metas) {
-    const pieces = clipRing2D(meta, lon0, minLat, maxLat, limitDLon);
+    const pieces = use3Axis
+      ? clipRing3AxisRotated(meta, lon0, lat0, gamma, minLat, maxLat, limitDLon)
+      : clipRing2D(meta, lon0, minLat, maxLat, limitDLon);
     for (const p of pieces) { polys.push(p); owners.push(meta.ownerIdx ?? -1); }
   }
   return { polys, owners };
 }
 
-export function prepareOwnedCountryPolygons(projId, lon0, lat0, conicSign = 1) {
-  return clipMetasWithOwners(OWNED_COUNTRY_METAS, projId, lon0, lat0, conicSign);
+export function prepareOwnedCountryPolygons(projId, lon0, lat0, conicSign = 1, gamma = 0) {
+  return clipMetasWithOwners(OWNED_COUNTRY_METAS, projId, lon0, lat0, conicSign, gamma);
 }
 
 export function prepareMorphPolys2D(lon0, minLat, maxLat, limitDLon) {
@@ -914,18 +1152,17 @@ export function prepareMorphPolysSphere(lon0, lat0, minCosC) {
   return { polys, owners, china };
 }
 
-export function preparePolygonsForProjection(kind, projId, lon0, lat0, conicSign = 1) {
+export function preparePolygonsForProjection(kind, projId, lon0, lat0, conicSign = 1, gamma = 0) {
   const metas = kind === "china" ? CHINA_META : COUNTRIES_META;
-  return clipMetasForProjection(metas, projId, lon0, lat0, conicSign);
+  return clipMetasForProjection(metas, projId, lon0, lat0, conicSign, gamma);
 }
 
-export function prepareCustomRingsForProjection(rawRings, projId, lon0, lat0, conicSign = 1) {
+export function prepareCustomRingsForProjection(rawRings, projId, lon0, lat0, conicSign = 1, gamma = 0) {
   const metas = buildRingMeta(rawRings);
-  return clipMetasForProjection(metas, projId, lon0, lat0, conicSign);
+  return clipMetasForProjection(metas, projId, lon0, lat0, conicSign, gamma);
 }
 
-// Compute 100% lon_0-invariant analytical viewport bounds for every one of the 21 projections.
-// Eliminates ALL zoom-pumping / twitching when continents cross cut seams or antipodes during drag!
+// Compute 100% lon_0-invariant analytical viewport bounds for every one of the 27 projections.
 export function getAnalyticalBounds(item, spec, lon0, conicSign, projectFlatFn) {
   const R = 6378137.0;
   switch (item.id) {
@@ -939,6 +1176,18 @@ export function getAnalyticalBounds(item, spec, lon0, conicSign, projectFlatFn) 
       return [-1.35e7, -1.35e7, 1.35e7, 1.35e7];
     case "gnom":
       return [-1.35e7, -9.5e6, 1.35e7, 9.5e6];
+    case "wintri":
+      return [-1.68e7, -1.04e7, 1.68e7, 1.04e7];
+    case "natearth":
+      return [-1.78e7, -9.4e6, 1.78e7, 9.4e6];
+    case "goode":
+      return [-2.05e7, -9.2e6, 2.05e7, 9.2e6];
+    case "kav7":
+      return [-1.78e7, -1.04e7, 1.78e7, 1.04e7];
+    case "hammer":
+      return [-1.84e7, -9.3e6, 1.84e7, 9.3e6];
+    case "aitoff":
+      return [-2.04e7, -1.04e7, 2.04e7, 1.04e7];
     case "eqearth":
       return [-1.76e7, -8.7e6, 1.76e7, 8.7e6];
     case "robin":

@@ -12,7 +12,7 @@ pub(all) struct SinuProj {
 }
 
 ///|
-pub fn SinuProj::from_params(params : @parser.ProjParams) -> SinuProj {
+pub fn SinuProj::from_params(params : @types.ProjParams) -> SinuProj {
   let ellps = params.datum.ellipsoid
   {
     a: ellps.a,
@@ -82,7 +82,7 @@ pub(all) struct MollProj {
 }
 
 ///|
-pub fn MollProj::from_params(params : @parser.ProjParams) -> MollProj {
+pub fn MollProj::from_params(params : @types.ProjParams) -> MollProj {
   {
     a: params.datum.ellipsoid.a,
     lon_0: @types.deg_to_rad(params.lon_0),
@@ -178,7 +178,7 @@ const ECK4_CY : Double = 1.32650042817700232218
 const ECK4_CP : Double = 3.57079632679489661923
 
 ///|
-pub fn Eck4Proj::from_params(params : @parser.ProjParams) -> Eck4Proj {
+pub fn Eck4Proj::from_params(params : @types.ProjParams) -> Eck4Proj {
   {
     a: params.datum.ellipsoid.a,
     lon_0: @types.deg_to_rad(params.lon_0),
@@ -271,7 +271,7 @@ const EQE_A4 : Double = 0.003796
 const EQE_M : Double = 0.86602540378443864676 // sqrt(3) / 2
 
 ///|
-pub fn EqEarthProj::from_params(params : @parser.ProjParams) -> EqEarthProj {
+pub fn EqEarthProj::from_params(params : @types.ProjParams) -> EqEarthProj {
   let ellps = params.datum.ellipsoid
   let e2 = ellps.e2
   let e = e2.sqrt()
@@ -500,7 +500,7 @@ fn robin_eval_y(abs_phi_rad : Double) -> (Double, Double) {
 }
 
 ///|
-pub fn RobinProj::from_params(params : @parser.ProjParams) -> RobinProj {
+pub fn RobinProj::from_params(params : @types.ProjParams) -> RobinProj {
   {
     a: params.datum.ellipsoid.a,
     lon_0: @types.deg_to_rad(params.lon_0),
@@ -578,7 +578,7 @@ pub(all) struct VandgProj {
 }
 
 ///|
-pub fn VandgProj::from_params(params : @parser.ProjParams) -> VandgProj {
+pub fn VandgProj::from_params(params : @types.ProjParams) -> VandgProj {
   {
     a: params.datum.ellipsoid.a,
     lon_0: @types.deg_to_rad(params.lon_0),

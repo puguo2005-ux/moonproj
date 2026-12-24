@@ -1,0 +1,59 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "puguo2005-ux/moonproj/interop"
+
+import {
+  "moonbitlang/core/debug",
+  "puguo2005-ux/moonproj/types",
+}
+
+// Values
+pub fn china_convert(String, Double, Double) -> @types.Coord2D raise @types.ProjError
+
+pub fn engineering_to_cartographic(String, Double, Double, @types.ProjParams) -> (@types.Coord2D, @types.Coord2D, CrsReportResult) raise @types.ProjError
+
+pub fn geodesic_circle(Double, Double, Double, steps? : Int32) -> Array[@types.Coord2D]
+
+pub fn geodesic_polygon_area(Array[@types.Coord2D]) -> GeodesicAreaResult
+
+pub fn geodesic_route_analysis(Double, Double, Double, Double, steps? : Int32) -> RouteAnalysis
+
+pub fn mooncrs_transform_with_report(String, String, Double, Double) -> CrsReportResult raise @types.ProjError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CrsReportResult {
+  x : Double
+  y : Double
+  operation_code : String
+  operation_name : String
+  accuracy_text : String
+  is_clean : Bool
+  warnings : Array[String]
+  report_text : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GeodesicAreaResult {
+  area_km2 : Double
+  perimeter_km : Double
+  vertex_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RouteAnalysis {
+  geodesic_km : Double
+  rhumb_km : Double
+  saved_km : Double
+  saved_pct : Double
+  initial_azimuth_deg : Double
+  final_azimuth_deg : Double
+  rhumb_azimuth_deg : Double
+  geodesic_points : Array[@types.Coord2D]
+  rhumb_points : Array[@types.Coord2D]
+}
+
+// Type aliases
+
+// Traits

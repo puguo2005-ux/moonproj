@@ -57,7 +57,7 @@ fn tmerc_tau_from_taup(taup : Double, e : Double, e2 : Double) -> Double {
 }
 
 ///|
-pub fn TmercProj::from_params(params : @parser.ProjParams) -> TmercProj {
+pub fn TmercProj::from_params(params : @types.ProjParams) -> TmercProj {
   let ellps = params.datum.ellipsoid
   let f = ellps.f
   let e2 = ellps.e2

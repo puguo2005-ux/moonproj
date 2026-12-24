@@ -1,0 +1,57 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "puguo2005-ux/moonproj/render"
+
+import {
+  "moonbitlang/core/debug",
+  "puguo2005-ux/moonproj/projections",
+  "puguo2005-ux/moonproj/rotation",
+  "puguo2005-ux/moonproj/types",
+}
+
+// Values
+pub fn clip_and_project_polygon(@types.ProjParams, Array[@types.Coord2D], tolerance_m? : Double, max_depth? : Int32) -> Array[Array[@types.Coord2D]] raise @types.ProjError
+
+pub fn clip_and_project_polyline(@types.ProjParams, Array[@types.Coord2D], tolerance_m? : Double, max_depth? : Int32) -> Array[Array[@types.Coord2D]] raise @types.ProjError
+
+pub fn clip_angle_for_proj(String) -> Double?
+
+pub fn cubic_ease_inout(Double) -> Double
+
+pub fn morph_coords_flat(Array[Double], Array[Double], Double) -> Array[Double]
+
+pub fn render_svg_map(@types.ProjParams, Array[@types.CartoFeature], config? : SvgMapConfig) -> String raise @types.ProjError
+
+pub fn split_rotation_and_base(@types.ProjParams) -> (@rotation.Rotation3D, @projections.Projection) raise @types.ProjError
+
+pub fn strip_bounds_for_proj(String) -> (Double, Double, Double)
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct SvgMapConfig {
+  width : Double
+  height : Double
+  padding : Double
+  theme : SvgTheme
+  title : String
+  subtitle : String
+  show_graticule : Bool
+  show_tissot : Bool
+  show_outline : Bool
+  show_legend : Bool
+  highlight_id : String
+  resample_tolerance_m : Double
+}
+pub fn SvgMapConfig::default(width? : Double, height? : Double, padding? : Double, theme? : SvgTheme, title? : String, subtitle? : String, show_graticule? : Bool, show_tissot? : Bool, show_outline? : Bool, show_legend? : Bool, highlight_id? : String, resample_tolerance_m? : Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SvgTheme {
+  DarkOcean
+  ClassicAtlas
+  Blueprint
+}
+
+// Type aliases
+
+// Traits

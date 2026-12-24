@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>moonproj — Pure MoonBit 3D Globe &amp; Geodesy Studio</title>
-  <link rel="stylesheet" href="./styles.css?v=20261224i" />
+  <title>moonproj — Pure MoonBit Cartography, 3-Axis Projection &amp; SVG Studio</title>
+  <link rel="stylesheet" href="./styles.css?v=20261224v4" />
 </head>
 <body class="viewport-locked">
   <header class="topbar">
@@ -12,16 +12,16 @@
       <div class="brand-logo">MP</div>
       <div>
         <div class="brand-title">moonproj Studio</div>
-        <div class="brand-sub">纯 MoonBit 大地测量与地图投影引擎 · 1:50m · 21 投影</div>
+        <div class="brand-sub">纯 MoonBit 地图制图 · 27 投影 · SVG</div>
       </div>
     </div>
 
     <nav class="nav-tabs" role="tablist">
       <button class="tab-btn active" data-tab="globe">🌍 3D 地球仪</button>
-      <button class="tab-btn" data-tab="studio">🗺️ 21 投影实验室</button>
-      <button class="tab-btn" data-tab="routes">✈️ 航线 &amp; 矢量格式</button>
-      <button class="tab-btn" data-tab="workbench">🧭 工程工作台</button>
-      <button class="tab-btn" data-tab="bench">⚡ 性能跑分</button>
+      <button class="tab-btn" data-tab="studio">🗺️ 27 投影实验室</button>
+      <button class="tab-btn" data-tab="audit">📊 畸变审计选型</button>
+      <button class="tab-btn" data-tab="ecosystem">✈️ 航线 &amp; 生态协同</button>
+      <button class="tab-btn" data-tab="bench">⚡ Wasm vs JS 跑分</button>
     </nav>
 
     <div class="header-links">
@@ -37,31 +37,31 @@
         <canvas id="heroCanvas" height="680"></canvas>
 
         <div class="hero-brand-overlay">
-          <div class="hero-badge">✦ Pure MoonBit · Zero FFI · Natural Earth 1:50m</div>
-          <h1 class="hero-title">全栈纯 MoonBit<br/>地球与投影引擎</h1>
+          <div class="hero-badge">✦ Pure MoonBit Cartography · 27 Projections · Zero-Overlap</div>
+          <h1 class="hero-title">全栈纯 MoonBit<br/>地图制图与投影引擎</h1>
           <p class="hero-desc">
-            支持 <strong>21 种地图投影</strong>、<strong>448 个 EPSG</strong>、WKT2/PROJJSON、椭球测地线与 1:50m 全球 225 国实时裁剪渲染。拖拽体验惯性球面旋转，滚轮无级缩放。
+            专注 MoonBit 生态空白领域：<strong>27 种专题/折中/中断投影</strong>、<strong>3 轴球面旋转</strong>、球面/六瓣裁剪、<strong>Airy-Kavrayskiy 畸变自动选型</strong>与<strong>无头纯 MoonBit SVG 编译器</strong>，并直接复用 <code>mooncrs</code> 与 <code>moongeodesy</code>。
           </p>
           <div class="hero-cta-row">
-            <button class="hero-cta" id="btnHeroExplore">打开 21 投影实验室 →</button>
-            <button class="hero-cta-ghost" id="btnHeroRoutes">✈️ 航线与面积审计</button>
+            <button class="hero-cta" id="btnHeroExplore">打开 27 投影实验室 →</button>
+            <button class="hero-cta-ghost" id="btnHeroAudit">📊 畸变审计选型</button>
           </div>
         </div>
 
         <div class="hero-top-right">
           <span class="hud-chip" id="heroHudPerf">1:50m · 225 国 · -- ms</span>
-          <span class="hud-chip" id="heroHudHover">悬停识别全球 225 国 · 点击测算国土椭球面积</span>
+          <span class="hud-chip" id="heroHudHover">悬停识别全球 225 国 · 点击调用 moongeodesy 实算国土面积</span>
         </div>
 
         <div class="hero-country-card" id="heroCountryCard">
-          <div class="hc-label">实时球面探测 · WGS84 椭球实算</div>
+          <div class="hc-label">实时球面探测 · moongeodesy WGS84 椭球实算</div>
           <div class="hc-name" id="heroCountryName">中国 (China · CHN)</div>
           <div class="hc-stats">
             <div><div class="hc-stat-k">椭球真实面积</div><div class="hc-stat-v" id="heroCountryArea">--</div></div>
             <div><div class="hc-stat-k">1:50m 轮廓周长</div><div class="hc-stat-v" id="heroCountryPerim" style="color:var(--cyan)">--</div></div>
           </div>
           <div style="display:flex;gap:6px;">
-            <button class="btn btn-primary" id="btnHeroToWorkbench" style="flex:1;padding:6px 8px;font-size:11.5px;">↗ 送入工程工作台</button>
+            <button class="btn btn-primary" id="btnHeroToStudio" style="flex:1;padding:6px 8px;font-size:11.5px;">🗺️ 27 投影查看</button>
             <button class="btn" id="btnHeroExportPng" style="padding:6px 9px;font-size:11.5px;" title="导出 2x 高清 3D 地球海报">📷</button>
           </div>
         </div>
@@ -82,25 +82,30 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 1: 21-PROJECTION STUDIO ==================== -->
+    <!-- ==================== TAB 1: 27-PROJECTION & 3-AXIS CARTOGRAPHY STUDIO ==================== -->
     <section id="tab-studio" class="tab-panel">
       <div class="studio-grid" id="studioGrid">
         <aside class="card studio-sidebar">
-          <div class="section-label">1. 投影与几何参数</div>
+          <div class="section-label">1. 投影与 3 轴球面旋转</div>
 
           <div class="field">
-            <label for="projSelect"><span>地图投影（21 种 · 四大家族）</span></label>
+            <label for="projSelect"><span>地图投影（27 种 · 含 6 瓣中断与折中族）</span></label>
             <select id="projSelect"></select>
           </div>
 
           <div class="field">
-            <label><span>中央经线 lon_0</span><span class="mono" id="lon0Val">105.0°</span></label>
+            <label><span>中央经线 lon_0 (偏航 λ)</span><span class="mono" id="lon0Val">105.0°</span></label>
             <input type="range" id="lon0Slider" min="-180" max="180" step="0.5" value="105" />
           </div>
 
           <div class="field" id="lat0Field" style="display:none;">
-            <label><span>中心纬度 lat_0</span><span class="mono" id="lat0Val">32.0°</span></label>
-            <input type="range" id="lat0Slider" min="-90" max="90" step="0.5" value="32" />
+            <label><span>中心纬度 lat_0 (俯仰 φ)</span><span class="mono" id="lat0Val">0.0°</span></label>
+            <input type="range" id="lat0Slider" min="-85" max="85" step="0.5" value="0" />
+          </div>
+
+          <div class="field" id="gammaField" style="display:none;">
+            <label><span>斜轴滚转角 gamma (滚转 γ)</span><span class="mono" id="gammaVal">0.0°</span></label>
+            <input type="range" id="gammaSlider" min="-180" max="180" step="1" value="0" />
           </div>
 
           <div id="conicFields" style="display:none;">
@@ -136,8 +141,8 @@
           <div class="btn-row" style="margin-bottom:4px;">
             <button class="btn-xs" id="viewChina">中国</button>
             <button class="btn-xs" id="viewWorld">全球 0°</button>
-            <button class="btn-xs" id="viewNorth">北极</button>
-            <button class="btn-xs" id="viewSouth">南极</button>
+            <button class="btn-xs" id="viewOblique" style="color:#a78bfa;border-color:rgba(167,139,250,0.4);">🌀 斜轴 25°</button>
+            <button class="btn-xs" id="viewGoode" style="color:#f472b6;border-color:rgba(244,114,182,0.4);">🍊 六瓣 Goode</button>
             <button class="btn-xs" id="btnAutoSpin" style="color:var(--cyan);border-color:rgba(56,189,248,0.4);">▶ 旋转</button>
           </div>
 
@@ -186,7 +191,7 @@
 
           <details class="details-box" open>
             <summary>
-              <span>PROJ 定义与投影说明</span>
+              <span>强类型参数与投影说明</span>
               <button class="btn-xs copy-btn" data-copy="activeProjStr" onclick="event.stopPropagation()">📋 复制</button>
             </summary>
             <div class="code-out" id="activeProjStr" style="max-height:66px;margin-top:6px;"></div>
@@ -200,7 +205,7 @@
               <canvas id="mapCanvas" height="680"></canvas>
               <div class="canvas-hud">
                 <button class="tool-pill" id="btnToggleSidebar" style="pointer-events:auto;" title="收起或展开左侧参数栏以全屏查看投影">◀ 参数栏</button>
-                <span class="hud-chip" id="hudProj">eqearth</span>
+                <span class="hud-chip" id="hudProj">wintri</span>
                 <span class="hud-chip" id="hudRenderMs">1:50m · -- ms</span>
                 <span class="hud-chip" id="hudHover">悬停识别 225 国 · 滚轮对准光标缩放</span>
               </div>
@@ -209,6 +214,7 @@
                 <button class="tool-pill" id="modePan" title="自由平移放大后的画布">✋ 平移</button>
                 <button class="tool-pill" id="modeMeasure" title="连续点击测算多段测地里程与圈地椭球面积">📏 测距</button>
                 <button class="tool-pill" id="btnSplitCompare" title="开启左右双投影同屏对比">⚖️ 双图</button>
+                <button class="tool-pill" id="btnExportSvg" style="color:#34d399;border-color:rgba(52,211,153,0.45);" title="调用纯 MoonBit 无头 SVG 编译器导出独立矢量地图 (.svg)">📐 纯MoonBit SVG</button>
                 <button class="tool-pill" id="btnExportPng" title="导出 2x 高清 PNG 海报">📷 PNG</button>
               </div>
               <div class="heatmap-legend" id="heatmapLegend" style="display:none;">
@@ -230,7 +236,7 @@
           </div>
 
           <div class="measure-bar" id="measureBar" style="display:none;">
-            <div id="measureText">📏 <strong>测距 / 圈地测面模式</strong>：请在地图上依次点击添加顶点（满 3 点自动闭合计算 WGS84 椭球真实面积）</div>
+            <div id="measureText">📏 <strong>测距 / 圈地测面模式</strong>：请在地图上依次点击添加顶点（满 3 点自动闭合调用 moongeodesy 实算椭球面积）</div>
             <div class="btn-row">
               <button class="btn-xs" id="btnMeasureUndo">↩ 撤销</button>
               <button class="btn-xs" id="btnMeasureClear">✕ 清空</button>
@@ -252,7 +258,7 @@
                 <span class="dot" style="background:#a78bfa;margin-left:6px;"></span>等距圈
                 <span class="dot" id="legendChinaDot" style="background:#38bdf8;margin-left:6px;"></span>中国
               </span>
-              <button class="btn btn-primary" id="btnSendToWorkbench" style="padding:4px 10px;font-size:11.5px;">↗ 送入工程工作台</button>
+              <button class="btn btn-primary" id="btnSendToEco" style="padding:4px 10px;font-size:11.5px;">🔗 送入生态协同</button>
             </div>
           </div>
 
@@ -268,469 +274,236 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 2: ROUTES & MULTI-FORMAT VECTOR STUDIO ==================== -->
-    <section id="tab-routes" class="tab-panel main-centered">
-      <div class="subtab-bar" role="tablist">
-        <button class="subtab-btn active" data-rt="route">✈️ 全球测地航线规划</button>
-        <button class="subtab-btn" data-rt="vector">🛰️ GPX / KML / Shapefile 矢量工作室</button>
-        <button class="subtab-btn" data-rt="geojson">📦 GeoJSON 重投影与面积审计</button>
-      </div>
-
-      <!-- Sub-Pane A: Geodesic vs Rhumb Route Planner -->
-      <div class="rt-pane active" id="rt-pane-route">
-      <div class="card route-card">
-        <h2 class="card-title">
-          <span>椭球测地线 (Geodesic) vs 恒向线 (Rhumb Line) 全球自由航线规划</span>
-          <div class="btn-row">
-            <button class="btn route-preset" data-r="bj-ny">北京 → 纽约</button>
-            <button class="btn route-preset" data-r="bj-lon">北京 → 伦敦</button>
-            <button class="btn route-preset" data-r="sh-la">上海 → 洛杉矶</button>
-            <button class="btn route-preset" data-r="syd-scl">悉尼 → 圣地亚哥</button>
-            <select id="routeMapProj" style="width:auto;max-width:290px;" title="在 21 种地图投影与航线专属视角间自由切换"></select>
-          </div>
-        </h2>
-
-        <div class="route-controls">
-          <div style="display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;">
-            <div class="field" style="margin-bottom:0;"><label><span>起点 A 城市</span></label><select id="routeCityA"></select></div>
-            <div class="field" style="margin-bottom:0;"><label><span>起点经度</span></label><input type="number" step="any" id="routeLonA" value="116.3974" /></div>
-            <div class="field" style="margin-bottom:0;"><label><span>起点纬度</span></label><input type="number" step="any" id="routeLatA" value="39.9093" /></div>
-          </div>
-          <button class="btn" id="btnRouteSwap" title="对调起点与终点">⇄ 往返</button>
-          <div style="display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;">
-            <div class="field" style="margin-bottom:0;"><label><span>终点 B 城市</span></label><select id="routeCityB"></select></div>
-            <div class="field" style="margin-bottom:0;"><label><span>终点经度</span></label><input type="number" step="any" id="routeLonB" value="-73.9857" /></div>
-            <div class="field" style="margin-bottom:0;"><label><span>终点纬度</span></label><input type="number" step="any" id="routeLatB" value="40.7484" /></div>
-          </div>
-        </div>
-
-        <div class="canvas-wrap route-canvas-wrap" id="routeCanvasWrap">
-          <canvas id="routeCanvas"></canvas>
-          <div class="canvas-hud" style="right:12px;">
-            <span class="hud-chip" id="routeProjHud">webmerc</span>
-            <span class="hud-chip" style="color:#38bdf8">━━ 椭球最短测地航线 (Vincenty)</span>
-            <span class="hud-chip" style="color:#f59e0b">╌╌ 等方位恒向线 (Rhumb)</span>
-            <span class="hud-chip" id="routeClickHint">🖱️ 点击地图可直接点选 [起点 A]</span>
-          </div>
-        </div>
-
-        <div class="waypoint-bar">
-          <span style="font-weight:700;white-space:nowrap;">✈️ 航程巡航对比 <span class="mono" id="routeProgVal">50%</span></span>
-          <input type="range" id="routeProgSlider" min="0" max="100" step="1" value="50" style="flex:1;min-width:140px;" />
-          <span class="mono muted" id="routeWaypointInfo">--</span>
-        </div>
-
-        <div class="probe-bar cols-4">
-          <div class="metric-tile"><div class="k">椭球测地线距离</div><div class="v cyan" id="rGeoKm">--</div></div>
-          <div class="metric-tile"><div class="k">恒向线距离</div><div class="v amber" id="rRhumbKm">--</div></div>
-          <div class="metric-tile"><div class="k">测地线节省里程</div><div class="v emerald" id="rSavedKm">--</div></div>
-          <div class="metric-tile"><div class="k">出发方位角 (测地 / 恒向)</div><div class="v" id="rAzi">--</div></div>
-        </div>
-      </div>
-      </div>
-
-      <!-- Sub-Pane B: Pure MoonBit GPX / KML / Shapefile (.shp + .prj) Studio -->
-      <div class="rt-pane" id="rt-pane-vector">
-        <div class="card">
+    <!-- ==================== TAB 2: AIRY-KAVRAYSKIY DISTORTION AUDITOR & AUTO-SELECTOR ==================== -->
+    <section id="tab-audit" class="tab-panel main-centered">
+      <div class="audit-grid">
+        <div class="card audit-left">
           <h2 class="card-title">
-            <span>🛰️ 纯 MoonBit 多格式矢量工作室：GPX 1.1 / KML 2.2 / ESRI Shapefile (.shp + .prj)</span>
-            <div class="btn-row">
-              <button class="btn vec-sample" data-vs="gpx_hike">🥾 GPX 样例: 北京徒步 (含海拔+火星纠偏)</button>
-              <button class="btn vec-sample" data-vs="kml_corridor">🌏 KML 样例: 长三角走廊+测区</button>
-              <button class="btn vec-sample" data-vs="shp_cgcs">🗺️ 二进制 .shp + .prj: CGCS2000 地块</button>
-            </div>
+            <span>📊 Airy-Kavrayskiy 区域畸变自动审计</span>
+            <span class="pill" id="auditTimeBadge">纯 MoonBit 实时积分</span>
           </h2>
+          <p class="muted" style="margin:0 0 10px;font-size:12px;">
+            基于 cos(φ) 球面面积加权数值积分计算 21 种候选投影的 Airy-Kavrayskiy 综合畸变指数、面积误差 RMS |log₂(s)| 与角变形 RMS ω°，并自动按 Snyder 1/6-5/6 法则生成最优标准纬线。
+          </p>
 
-          <div class="two-col">
-            <div>
-              <div class="dropzone" id="vecDropzone">
-                📂 拖拽本地 <strong>.gpx</strong> / <strong>.kml</strong> / <strong>.shp + .prj</strong> 文件到此处（支持同时拖入 .shp 和 .prj），或点击选择文件
-              </div>
-              <input type="file" id="vecFileInput" accept=".gpx,.kml,.xml,.shp,.prj" multiple style="display:none;" />
+          <div class="btn-row" style="margin-bottom:10px;">
+            <button class="btn-xs audit-region-btn" data-box="-175,-75,175,75,18">🌍 全球</button>
+            <button class="btn-xs audit-region-btn" data-box="73,18,135,54,8" style="border-color:var(--cyan);color:var(--cyan);">🇨🇳 中国</button>
+            <button class="btn-xs audit-region-btn" data-box="-12,35,40,70,7">🇪🇺 欧洲</button>
+            <button class="btn-xs audit-region-btn" data-box="-125,24,-66,50,7">🇺🇸 美国本土</button>
+            <button class="btn-xs audit-region-btn" data-box="-82,-56,-34,13,8">🌎 南美洲</button>
+            <button class="btn-xs audit-region-btn" data-box="-180,60,180,84,12">❄️ 北极圈</button>
+          </div>
 
-              <div class="inline-3" style="margin-bottom:10px;">
-                <div class="field" style="margin-bottom:0;">
-                  <label><span>输入格式</span></label>
-                  <select id="vecInFormat">
-                    <option value="gpx">GPX 1.1 XML (.gpx)</option>
-                    <option value="kml">OGC KML 2.2 (.kml)</option>
-                    <option value="shp_base64">ESRI Shapefile 二进制 (.shp + .prj)</option>
-                    <option value="demo_shp_cgcs2000">内置实测二进制 .shp + .prj (CGCS2000)</option>
-                  </select>
-                </div>
-                <div class="field" style="margin-bottom:0;">
-                  <label><span>源 CRS</span></label>
-                  <input type="text" id="vecSrcCrs" value="auto" placeholder="auto（读取 .prj 或 WGS84）" />
-                </div>
-                <div class="field" style="margin-bottom:0;">
-                  <label><span>中国坐标系纠偏</span></label>
-                  <select id="vecChinaMode">
-                    <option value="none">不处理 (保持原坐标系)</option>
-                    <option value="gcj02_to_wgs84">GCJ-02 → WGS84 (高德/腾讯纠偏)</option>
-                    <option value="bd09_to_wgs84">BD-09 → WGS84 (百度纠偏)</option>
-                    <option value="wgs84_to_gcj02">WGS84 → GCJ-02 (火星加密)</option>
-                  </select>
-                </div>
+          <div class="inline-2" style="margin-bottom:8px;">
+            <div class="field" style="margin-bottom:0;"><label><span>经度范围 [min, max]</span></label>
+              <div style="display:flex;gap:6px;">
+                <input type="number" step="any" id="auditLonMin" value="73" />
+                <input type="number" step="any" id="auditLonMax" value="135" />
               </div>
-
-              <div class="inline-2" style="margin-bottom:10px;">
-                <div class="field" style="margin-bottom:0;">
-                  <label><span>目标导出 CRS</span></label>
-                  <select id="vecDstCrs">
-                    <option value="EPSG:4326">EPSG:4326 (WGS84 经纬度)</option>
-                    <option value="EPSG:4527">EPSG:4527 (CGCS2000 3° 高斯-克吕格 39带)</option>
-                    <option value="EPSG:32650">EPSG:32650 (WGS84 / UTM Zone 50N)</option>
-                    <option value="EPSG:3857">EPSG:3857 (WebMercator 平面米)</option>
-                    <option value="+proj=aea +lat_1=25 +lat_2=47 +lat_0=0 +lon_0=105 +ellps=GRS80 +units=m">China Albers 等面积圆锥</option>
-                  </select>
-                </div>
-                <div class="field" style="margin-bottom:0;">
-                  <label><span>目标导出格式</span></label>
-                  <select id="vecOutFormat">
-                    <option value="geojson">RFC 7946 GeoJSON (.geojson)</option>
-                    <option value="gpx">GPX 1.1 轨迹文件 (.gpx)</option>
-                    <option value="kml">OGC KML 2.2 Google Earth (.kml)</option>
-                    <option value="shp_base64">ESRI Shapefile 二进制 (.shp + .prj)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div class="field" id="vecTextField">
-                <label><span>源文件内容（GPX / KML 源码，或 .shp 二进制摘要）</span><span class="mono muted" id="vecFileMeta">--</span></label>
-                <textarea id="vecInput" rows="8"></textarea>
-              </div>
-              <div class="field" id="vecPrjField" style="display:none;">
-                <label><span>伴随 .prj (ESRI WKT1 坐标系定义)</span></label>
-                <textarea id="vecPrjInput" rows="3" placeholder="可粘贴或拖入 .prj 文件内容；留空默认 EPSG:4326"></textarea>
-              </div>
-
-              <div class="btn-row">
-                <button class="btn btn-primary" id="btnVecRun">⚡ 纯 MoonBit 解析与转换</button>
-                <button class="btn" id="btnVecDownload">⬇ 下载转换结果</button>
-                <button class="btn" id="btnVecDownloadPrj" style="display:none;">⬇ 下载配套 .prj</button>
-                <button class="btn copy-btn" data-copy="vecOutput">📋 复制输出</button>
-              </div>
-              <div id="vecError"></div>
             </div>
-
-            <div>
-              <div class="canvas-wrap" style="margin-bottom:10px;">
-                <canvas id="vecCanvas" height="320"></canvas>
-                <div class="canvas-hud" style="right:12px;">
-                  <span class="hud-chip" id="vecHudTitle">矢量几何与轨迹实时预览</span>
-                  <span class="hud-chip" id="vecHudGhost" style="display:none;color:#fb7185;">╌╌ 虚线: 纠偏前火星轨迹 · ━━ 实线: 纠偏后 WGS84</span>
-                </div>
-              </div>
-
-              <div class="probe-bar cols-4" style="margin-bottom:10px;">
-                <div class="metric-tile"><div class="k">识别格式 / 源 CRS</div><div class="v cyan" id="vFmtCrs" style="font-size:11.5px;">--</div></div>
-                <div class="metric-tile"><div class="k">要素 / 顶点数</div><div class="v" id="vCounts">--</div></div>
-                <div class="metric-tile"><div class="k">WGS84 椭球里程 / 面积</div><div class="v emerald" id="vLenArea" style="font-size:11.5px;">--</div></div>
-                <div class="metric-tile"><div class="k">海拔范围 / 累计爬升</div><div class="v amber" id="vEle" style="font-size:11.5px;">--</div></div>
-              </div>
-
-              <div id="vecFeaturePills" class="btn-row" style="margin-bottom:8px;"></div>
-
-              <div class="field" style="margin-bottom:0;">
-                <label><span>转换输出结果预览</span><span class="mono muted" id="vecOutMeta">--</span></label>
-                <textarea id="vecOutput" rows="7" readonly></textarea>
+            <div class="field" style="margin-bottom:0;"><label><span>纬度范围 [min, max]</span></label>
+              <div style="display:flex;gap:6px;">
+                <input type="number" step="any" id="auditLatMin" value="18" />
+                <input type="number" step="any" id="auditLatMax" value="54" />
               </div>
             </div>
           </div>
-        </div>
-      </div>
 
-      <!-- Sub-Pane C: GeoJSON Reprojector -->
-      <div class="rt-pane" id="rt-pane-geojson">
-      <div class="card">
-        <h2 class="card-title">
-          <span>RFC 7946 GeoJSON 重投影 + 边加密防失真 + 面积失真审计</span>
-          <div class="btn-row">
-            <button class="btn gj-sample" data-s="china_border">样例: 中国 1:50m 轮廓</button>
-            <button class="btn gj-sample" data-s="china_box">样例: 中国经纬框</button>
-            <button class="btn gj-sample" data-s="global_cities">样例: 全球城市点集</button>
-          </div>
-        </h2>
-
-        <div class="two-col">
-          <div>
-            <div class="dropzone" id="gjDropzone">📂 拖拽本地 `.geojson` / `.json` 文件到此处，或直接在下方编辑</div>
-            <input type="file" id="gjFileInput" accept=".geojson,.json" style="display:none;" />
-            <div class="inline-3">
-              <div class="field"><label><span>源 CRS</span></label><input type="text" id="gjSrcCrs" value="EPSG:4326" /></div>
-              <div class="field">
-                <label><span>目标 CRS（对比面积失真）</span></label>
-                <select id="gjDstCrs">
-                  <option value="+proj=aea +lat_1=25 +lat_2=47 +lat_0=0 +lon_0=105 +ellps=GRS80 +units=m">China Albers (等面积圆锥)</option>
-                  <option value="EPSG:8857">EPSG:8857 (Equal Earth 等面积)</option>
-                  <option value="EPSG:3857">EPSG:3857 (WebMercator 面积虚高!)</option>
-                  <option value="EPSG:4527">EPSG:4527 (CGCS2000 3° Z39)</option>
-                  <option value="EPSG:32650">EPSG:32650 (UTM 50N)</option>
-                  <option value="+proj=lcc +lat_1=25 +lat_2=47 +lat_0=0 +lon_0=105 +datum=WGS84 +units=m">China LCC (等角圆锥)</option>
-                </select>
-              </div>
-              <div class="field">
-                <label><span>边加密步长 <span class="mono" id="gjDenseVal">1.0°</span></span></label>
-                <input type="range" id="gjDenseSlider" min="0" max="10" step="0.5" value="1" />
-              </div>
-            </div>
-            <div class="field"><label><span>输入 GeoJSON</span></label><textarea id="gjInput" rows="10"></textarea></div>
-            <div class="btn-row">
-              <button class="btn btn-primary" id="btnGjRun">执行重投影</button>
-              <button class="btn" id="btnGjDownload">⬇ 下载结果 .geojson</button>
-              <button class="btn copy-btn" data-copy="gjOutput">📋 复制输出</button>
-            </div>
-            <div id="gjError"></div>
-          </div>
-
-          <div>
-            <div class="canvas-wrap" style="margin-bottom:10px;">
-              <canvas id="geojsonCanvas" height="245"></canvas>
-              <div class="canvas-hud" style="right:12px;">
-                <span class="hud-chip" id="gjHudInfo">投影后平面几何实时预览</span>
-              </div>
-            </div>
-            <div class="inline-3" style="margin-bottom:10px;">
-              <div class="metric-tile"><div class="k">WGS84 椭球真实面积</div><div class="v cyan" id="gjEllpsArea">--</div></div>
-              <div class="metric-tile"><div class="k">目标投影平面面积</div><div class="v" id="gjPlanarArea">--</div></div>
-              <div class="metric-tile"><div class="k">投影面积失真率</div><div class="v emerald" id="gjAreaErr">--</div></div>
+          <div class="inline-2" style="margin-bottom:10px;">
+            <div class="field" style="margin-bottom:0;">
+              <label><span>选型偏好目标</span></label>
+              <select id="auditPriority">
+                <option value="balanced" selected>综合平衡 (Airy-Kavrayskiy RMS)</option>
+                <option value="equal-area">严格等面积优先 (统计/生态图)</option>
+                <option value="conformal">严格等角优先 (导航/工程图)</option>
+              </select>
             </div>
             <div class="field" style="margin-bottom:0;">
-              <label><span>重投影输出 GeoJSON</span></label>
-              <textarea id="gjOutput" rows="6" readonly></textarea>
+              <label><span>积分网格步长 (°)</span></label>
+              <div style="display:flex;gap:6px;">
+                <input type="number" id="auditStep" min="3" max="30" value="8" />
+                <button class="btn btn-primary" id="btnRunAudit" style="white-space:nowrap;">⚡ 重新审计</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="canvas-wrap audit-scatter-wrap">
+            <canvas id="auditScatterCanvas"></canvas>
+            <div class="canvas-hud">
+              <span class="hud-chip">面积误差 vs 角变形 Pareto 散点图（越靠近左下角畸变越小）</span>
             </div>
           </div>
         </div>
-      </div>
+
+        <div class="card audit-right">
+          <h2 class="card-title">
+            <span>🏆 21 种投影区域畸变排行榜（点击一键应用最优投影与参数）</span>
+            <span class="mono muted" id="auditWinnerSummary" style="font-size:12px;">--</span>
+          </h2>
+          <div class="audit-table-wrap">
+            <table class="audit-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>投影名称</th>
+                  <th>类型</th>
+                  <th>AK 综合畸变</th>
+                  <th>面积 RMS |log₂s|</th>
+                  <th>角度 RMS ω°</th>
+                  <th>覆盖率</th>
+                  <th>综合评分</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="auditTableBody"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- ==================== TAB 3: DECLUTTERED SEGMENTED WORKBENCH ==================== -->
-    <section id="tab-workbench" class="tab-panel main-centered">
+    <!-- ==================== TAB 3: GEODESIC ROUTES & ECOSYSTEM INTEROP ==================== -->
+    <section id="tab-ecosystem" class="tab-panel main-centered">
       <div class="subtab-bar" role="tablist">
-        <button class="subtab-btn active" data-wb="crs">🎯 坐标转换 &amp; 448 EPSG 标准</button>
-        <button class="subtab-btn" data-wb="grid">📡 全球网格 &amp; 火星/百度纠偏</button>
-        <button class="subtab-btn" data-wb="topo">🛰️ 三维站心 &amp; PROJ Pipeline</button>
-        <button class="subtab-btn" data-wb="batch">📄 批量 CSV 极速转换</button>
+        <button class="subtab-btn active" data-eco="route">✈️ 27 投影测地航线规划 (复用 moongeodesy)</button>
+        <button class="subtab-btn" data-eco="interop">🔗 生态协同工作台 (mooncrs 精度报告 + moongeodesy/cn)</button>
       </div>
 
-      <!-- Sub-Pane 1: Single Point Transform + 448 EPSG & WKT/PROJJSON -->
-      <div class="wb-pane active" id="wb-pane-crs">
-        <div class="two-col">
-          <div class="card">
-            <h2 class="card-title">
-              <span>多坐标系单点转换（支持十进制度 &amp; 度分秒 DMS）</span>
-              <button class="btn-xs copy-btn" data-copy="wbTransformOut">📋 复制结果</button>
-            </h2>
-            <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:end;">
-              <div class="field">
-                <label><span>源坐标系</span></label>
-                <select id="wbSrcPreset">
-                  <option value="EPSG:4326">EPSG:4326 (WGS84 经纬度)</option>
-                  <option value="EPSG:4490">EPSG:4490 (CGCS2000 经纬度)</option>
-                  <option value="EPSG:3857">EPSG:3857 (WebMercator)</option>
-                  <option value="EPSG:32650">EPSG:32650 (UTM 50N)</option>
-                  <option value="EPSG:4527">EPSG:4527 (CGCS2000 3° Z39)</option>
-                </select>
-              </div>
-              <div class="field"><button class="btn" id="btnWbSwap" title="交换源与目标坐标系">⇄</button></div>
-              <div class="field">
-                <label><span>目标坐标系预设</span></label>
-                <select id="wbDstPreset">
-                  <option value="EPSG:4527">EPSG:4527 (CGCS2000 3° Z39)</option>
-                  <option value="EPSG:32650">EPSG:32650 (UTM 50N)</option>
-                  <option value="EPSG:3857">EPSG:3857 (WebMercator)</option>
-                  <option value="EPSG:8857">EPSG:8857 (Equal Earth)</option>
-                  <option value="EPSG:3035">EPSG:3035 (Europe LAEA)</option>
-                  <option value="EPSG:5070">EPSG:5070 (CONUS Albers)</option>
-                  <option value="EPSG:6677">EPSG:6677 (Japan JGD2011 IX)</option>
-                  <option value="EPSG:2154">EPSG:2154 (France Lambert-93)</option>
-                  <option value="EPSG:2326">EPSG:2326 (香港 HK1980 Grid)</option>
-                  <option value="+proj=aea +lat_1=25 +lat_2=47 +lat_0=0 +lon_0=105 +ellps=GRS80 +units=m">China Albers (PROJ)</option>
-                </select>
-              </div>
+      <!-- Sub-Pane A: 27-Projection Morphing Geodesic Route Planner -->
+      <div class="rt-pane active" id="eco-pane-route">
+        <div class="card route-card">
+          <h2 class="card-title">
+            <span>椭球测地线 (Karney via moongeodesy) vs 恒向线 (Rhumb) · 27 投影平滑形变</span>
+            <div class="btn-row">
+              <button class="btn route-preset" data-r="bj-ny">北京 → 纽约</button>
+              <button class="btn route-preset" data-r="bj-lon">北京 → 伦敦</button>
+              <button class="btn route-preset" data-r="sh-la">上海 → 洛杉矶</button>
+              <button class="btn route-preset" data-r="syd-scl">悉尼 → 圣地亚哥</button>
+              <select id="routeMapProj" style="width:auto;max-width:290px;" title="在 27 种地图投影与航线视角间平滑形变切换"></select>
             </div>
-            <div class="field">
-              <label><span>自定义目标 CRS（可贴 EPSG / PROJ / WKT1 / WKT2 / PROJJSON）</span></label>
-              <input type="text" id="wbDstCustom" value="EPSG:4527" />
+          </h2>
+
+          <div class="route-controls">
+            <div style="display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;">
+              <div class="field" style="margin-bottom:0;"><label><span>起点 A 城市</span></label><select id="routeCityA"></select></div>
+              <div class="field" style="margin-bottom:0;"><label><span>起点经度</span></label><input type="number" step="any" id="routeLonA" value="116.3974" /></div>
+              <div class="field" style="margin-bottom:0;"><label><span>起点纬度</span></label><input type="number" step="any" id="routeLatA" value="39.9093" /></div>
             </div>
-            <div class="inline-2">
-              <div class="field"><label><span>输入 X / 经度（可填 `116°23'50.64"E`）</span></label><input type="text" id="wbInX" value="116.3974" /></div>
-              <div class="field"><label><span>输入 Y / 纬度（可填 `39°54'33.48"N`）</span></label><input type="text" id="wbInY" value="39.9093" /></div>
+            <button class="btn" id="btnRouteSwap" title="对调起点与终点">⇄ 往返</button>
+            <div style="display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;">
+              <div class="field" style="margin-bottom:0;"><label><span>终点 B 城市</span></label><select id="routeCityB"></select></div>
+              <div class="field" style="margin-bottom:0;"><label><span>终点经度</span></label><input type="number" step="any" id="routeLonB" value="-73.9857" /></div>
+              <div class="field" style="margin-bottom:0;"><label><span>终点纬度</span></label><input type="number" step="any" id="routeLatB" value="40.7484" /></div>
             </div>
-            <div class="btn-row" style="margin-bottom:10px;">
-              <button class="btn btn-primary" id="btnWbTransform">执行转换 &amp; 往返校验</button>
-              <button class="btn" id="btnWbDmsSample">填入度分秒样例</button>
-              <button class="btn wb-city" data-lon="116.3974" data-lat="39.9093">北京</button>
-              <button class="btn wb-city" data-lon="114.1694" data-lat="22.3193">香港</button>
-              <button class="btn wb-city" data-lon="2.3522" data-lat="48.8566">巴黎</button>
-              <button class="btn wb-city" data-lon="-73.9857" data-lat="40.7484">纽约</button>
-            </div>
-            <div class="code-out" id="wbTransformOut"></div>
           </div>
 
-          <div class="card">
-            <h2 class="card-title">
-              <span>448 EPSG 智能检索 &amp; 国际标准互转</span>
-              <span class="muted mono" id="epsgCatalogBadge">448 EPSG Built-in</span>
-            </h2>
-            <div class="field" style="margin-bottom:8px;">
-              <label>
-                <span>按代码 / 国家 / 分带 / 中央经线检索</span>
-                <span class="muted" id="epsgRecLabel">当前点推荐 ↓</span>
-              </label>
-              <input type="text" id="epsgSearchInput" placeholder="输入：117E、CGCS2000、Hong Kong、UTM 50、Japan、Polar…" />
+          <div class="canvas-wrap route-canvas-wrap" id="routeCanvasWrap">
+            <canvas id="routeCanvas"></canvas>
+            <div class="canvas-hud" style="right:12px;">
+              <span class="hud-chip" id="routeProjHud">wintri</span>
+              <span class="hud-chip" style="color:#38bdf8">━━ 椭球最短测地航线 (moongeodesy)</span>
+              <span class="hud-chip" style="color:#f59e0b">╌╌ 等方位恒向线 (Rhumb)</span>
+              <span class="hud-chip" id="routeClickHint">🖱️ 点击地图可直接点选 [起点 A]</span>
             </div>
-            <div class="epsg-results" id="epsgSearchResults"></div>
-            <div class="field">
-              <label>
-                <span>待解析 CRS</span>
-                <button class="btn-xs" id="btnConvertCrs" style="color:var(--cyan);border-color:var(--cyan);">解析生成 3 种标准</button>
-              </label>
-              <input type="text" id="crsSpecInput" value="EPSG:4527" />
-            </div>
-            <div class="field"><label><span>WKT1 (.prj)</span><button class="btn-xs copy-btn" data-copy="outWkt1">📋 复制</button></label><div class="code-out" id="outWkt1" style="max-height:74px;"></div></div>
-            <div class="field"><label><span>WKT2 (ISO 19162)</span><button class="btn-xs copy-btn" data-copy="outWkt2">📋 复制</button></label><div class="code-out" id="outWkt2" style="max-height:74px;"></div></div>
-            <div class="field" style="margin-bottom:0;"><label><span>OGC PROJJSON</span><button class="btn-xs copy-btn" data-copy="outProjJson">📋 复制</button></label><div class="code-out" id="outProjJson" style="max-height:84px;"></div></div>
+          </div>
+
+          <div class="waypoint-bar">
+            <span style="font-weight:700;white-space:nowrap;">✈️ 航程巡航对比 <span class="mono" id="routeProgVal">50%</span></span>
+            <input type="range" id="routeProgSlider" min="0" max="100" step="1" value="50" style="flex:1;min-width:140px;" />
+            <span class="mono muted" id="routeWaypointInfo">--</span>
+          </div>
+
+          <div class="probe-bar cols-4">
+            <div class="metric-tile"><div class="k">椭球测地线距离</div><div class="v cyan" id="rGeoKm">--</div></div>
+            <div class="metric-tile"><div class="k">恒向线距离</div><div class="v amber" id="rRhumbKm">--</div></div>
+            <div class="metric-tile"><div class="k">测地线节省里程</div><div class="v emerald" id="rSavedKm">--</div></div>
+            <div class="metric-tile"><div class="k">出发方位角 (测地 / 恒向)</div><div class="v" id="rAzi">--</div></div>
           </div>
         </div>
       </div>
 
-      <!-- Sub-Pane 2: Spatial Grids & China Offsets -->
-      <div class="wb-pane" id="wb-pane-grid">
+      <!-- Sub-Pane B: Real Dependency Ecosystem Interop -->
+      <div class="rt-pane" id="eco-pane-interop">
+        <div class="eco-badge-grid">
+          <div class="eco-card">
+            <strong>① wuhaiting321/mooncrs@0.1.0 (真实依赖复用)</strong>
+            负责工程 CRS 解析（EPSG / WKT2 / PROJ）、基准面变换与官方精度/适用范围报告 <code>transform_report</code>，本库零重复实现。
+          </div>
+          <div class="eco-card">
+            <strong>② ChrisTu117/moongeodesy@0.2.5 (真实依赖复用)</strong>
+            负责 Karney 椭球测地线/恒向线、椭球多边形面积以及中国 <code>WGS84/GCJ-02/BD-09</code> 偏移互转，本库零重复实现。
+          </div>
+          <div class="eco-card">
+            <strong>③ puguo2005-ux/moonproj (100% 独有制图内核)</strong>
+            专注专题/中断世界投影、3 轴球面旋转、球面/反子午线/6 瓣裁剪、自适应大圆重采样、Airy-Kavrayskiy 畸变审计与无头 SVG 编译。
+          </div>
+        </div>
+
         <div class="two-col">
           <div class="card">
             <h2 class="card-title">
-              <span>全球 5 大地理网格编码 &amp; Geohash 九宫格漫游</span>
-              <button class="btn-xs copy-btn" data-copy="gridEncodeOut">📋 复制</button>
+              <span>🧭 工程 CRS 转换 &amp; 精度审计报告（实时调用 <code>wuhaiting321/mooncrs</code>）</span>
+              <button class="btn-xs copy-btn" data-copy="ecoCrsReport">📋 复制报告</button>
             </h2>
-            <div class="inline-3">
-              <div class="field"><label><span>经度 (WGS84)</span></label><input type="number" step="any" id="gridLon" value="116.3974" /></div>
-              <div class="field"><label><span>纬度 (WGS84)</span></label><input type="number" step="any" id="gridLat" value="39.9093" /></div>
-              <div class="field"><label><span>瓦片 Zoom</span></label><input type="number" min="0" max="22" id="gridZoom" value="12" /></div>
+            <div class="inline-2">
+              <div class="field">
+                <label><span>源坐标系 (EPSG / PROJ / WKT2)</span></label>
+                <input type="text" id="ecoSrcCrs" value="EPSG:4326" />
+              </div>
+              <div class="field">
+                <label><span>目标坐标系</span></label>
+                <select id="ecoDstCrs">
+                  <option value="EPSG:3857">EPSG:3857 (Web Mercator)</option>
+                  <option value="EPSG:32650">EPSG:32650 (WGS84 / UTM 50N)</option>
+                  <option value="EPSG:4547">EPSG:4547 (CGCS2000 3° CM 114E)</option>
+                  <option value="EPSG:4490">EPSG:4490 (CGCS2000 地理坐标)</option>
+                  <option value="EPSG:4326">EPSG:4326 (WGS84 地理坐标)</option>
+                </select>
+              </div>
             </div>
-            <div class="btn-row" style="margin-bottom:8px;"><button class="btn btn-primary" id="btnGridEncode">一键全编码</button></div>
-            <div class="code-out" id="gridEncodeOut" style="max-height:175px;"></div>
-            <div class="field" style="margin-top:10px;margin-bottom:0;">
-              <label><span>Geohash 8 邻域九宫格（点击任意格子漫游跳转）</span></label>
-              <div class="neighbor-grid" id="geohashGrid"></div>
+            <div class="inline-2">
+              <div class="field"><label><span>输入 X / 经度</span></label><input type="number" step="any" id="ecoInX" value="116.3974" /></div>
+              <div class="field"><label><span>输入 Y / 纬度</span></label><input type="number" step="any" id="ecoInY" value="39.9093" /></div>
             </div>
+            <div class="btn-row" style="margin-bottom:10px;">
+              <button class="btn btn-primary" id="btnEcoTransform">⚡ 调用 mooncrs::transform_report</button>
+              <button class="btn eco-city-btn" data-x="116.3974" data-y="39.9093">北京</button>
+              <button class="btn eco-city-btn" data-x="121.4737" data-y="31.2304">上海</button>
+              <button class="btn eco-city-btn" data-x="2.3522" data-y="48.8566">巴黎</button>
+            </div>
+            <div class="code-out" id="ecoCrsReport" style="max-height:240px;white-space:pre-wrap;"></div>
           </div>
 
           <div class="card">
-            <h2 class="card-title"><span>网格反向解码 &amp; 中国 GCJ-02 / BD-09 双向纠偏</span></h2>
-            <div class="inline-2">
-              <div class="field">
-                <label><span>反向解码类型</span></label>
-                <select id="gridDecodeKind">
-                  <option value="mgrs">MGRS 军用网格</option>
-                  <option value="olc">Google Plus Code (OLC)</option>
-                  <option value="geohash">Geohash</option>
-                  <option value="maidenhead">Maidenhead 业余无线电</option>
-                  <option value="quadkey">Bing Quadkey</option>
-                </select>
-              </div>
-              <div class="field"><label><span>网格编码</span></label><input type="text" id="gridDecodeCode" value="50SMK4849417864" /></div>
-            </div>
-            <div style="margin-bottom:14px;">
-              <button class="btn btn-primary" id="btnGridDecode">解码回 WGS84</button>
-              <span class="mono muted" id="gridDecodeOut" style="margin-left:10px;"></span>
-            </div>
-
-            <hr class="sub-divider" />
+            <h2 class="card-title">
+              <span>🇨🇳 中国坐标系偏移互转（实时调用 <code>ChrisTu117/moongeodesy/cn</code>）</span>
+            </h2>
             <div class="field">
-              <label><span>中国偏移坐标系双向互转（不动点迭代反算 &lt; 10⁻¹⁰°）</span></label>
-              <select id="chinaMode" style="margin-bottom:8px;">
-                <option value="gcj02_to_wgs84">GCJ-02 (高德/腾讯) → WGS84 纠偏</option>
-                <option value="bd09_to_wgs84">BD-09 (百度) → WGS84 纠偏</option>
-                <option value="wgs84_to_gcj02">WGS84 → GCJ-02 加密</option>
-                <option value="wgs84_to_bd09">WGS84 → BD-09 加密</option>
+              <label><span>转换方向</span></label>
+              <select id="ecoChinaMode">
+                <option value="wgs84_to_gcj02">WGS84 → GCJ-02 (高德 / 腾讯)</option>
+                <option value="gcj02_to_wgs84">GCJ-02 → WGS84 (精确纠偏)</option>
+                <option value="wgs84_to_bd09">WGS84 → BD-09 (百度)</option>
+                <option value="bd09_to_wgs84">BD-09 → WGS84 (精确纠偏)</option>
                 <option value="gcj02_to_bd09">GCJ-02 → BD-09</option>
                 <option value="bd09_to_gcj02">BD-09 → GCJ-02</option>
               </select>
-              <div class="inline-2">
-                <div class="field"><label><span>输入经度</span></label><input type="number" step="any" id="chinaLon" value="116.403874" /></div>
-                <div class="field"><label><span>输入纬度</span></label><input type="number" step="any" id="chinaLat" value="39.910704" /></div>
-              </div>
-              <button class="btn btn-primary" id="btnChinaRun" style="margin-bottom:8px;">计算转换与物理偏移米数</button>
-              <div class="code-out" id="chinaOut"></div>
             </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Sub-Pane 3: Topocentric 3D & PROJ Pipeline -->
-      <div class="wb-pane" id="wb-pane-topo">
-        <div class="two-col">
-          <div class="card">
-            <h2 class="card-title"><span>三维站心坐标 (ENU / NED / AER) 与通视判定</span></h2>
-            <div class="btn-row" style="margin-bottom:10px;">
-              <button class="btn topo-preset" data-preset="drone">无人机跟飞 (1.5km)</button>
-              <button class="btn topo-preset" data-preset="leo">近地卫星过境 (550km)</button>
-              <button class="btn topo-preset" data-preset="shanghai">北京→上海地球曲率遮挡</button>
-            </div>
-            <div class="inline-3">
-              <div class="field"><label><span>观测站经度</span></label><input type="number" step="any" id="obsLon" value="116.3974" /></div>
-              <div class="field"><label><span>观测站纬度</span></label><input type="number" step="any" id="obsLat" value="39.9093" /></div>
-              <div class="field"><label><span>高程 (m)</span></label><input type="number" step="any" id="obsH" value="50" /></div>
-            </div>
-            <div class="inline-3">
-              <div class="field"><label><span>目标经度</span></label><input type="number" step="any" id="tgtLon" value="116.4091" /></div>
-              <div class="field"><label><span>目标纬度</span></label><input type="number" step="any" id="tgtLat" value="39.9201" /></div>
-              <div class="field"><label><span>高程 (m)</span></label><input type="number" step="any" id="tgtH" value="350" /></div>
-            </div>
-            <button class="btn btn-primary" id="btnTopoCalc" style="margin-bottom:10px;">计算 ENU / NED / AER</button>
-            <div class="code-out" id="topoOut"></div>
-          </div>
-
-          <div class="card">
-            <h2 class="card-title"><span>PROJ 6+ 可逆多步管线 (`+proj=pipeline +step ...`)</span></h2>
-            <div class="field">
-              <label><span>Pipeline 定义</span></label>
-              <textarea id="pipeSpec" rows="4">+proj=pipeline +step +proj=axisswap +order=2,1 +step +proj=unitconvert +xy_in=deg +xy_out=rad +step +proj=utm +zone=50 +datum=WGS84 +step +proj=affine +xoff=10.5 +yoff=-20.25</textarea>
-            </div>
-            <div class="inline-3">
-              <div class="field"><label><span>X (lat)</span></label><input type="number" step="any" id="pipeX" value="39.9093" /></div>
-              <div class="field"><label><span>Y (lon)</span></label><input type="number" step="any" id="pipeY" value="116.3974" /></div>
-              <div class="field"><label><span>Z (m)</span></label><input type="number" step="any" id="pipeZ" value="50" /></div>
+            <div class="inline-2">
+              <div class="field"><label><span>输入经度</span></label><input type="number" step="any" id="ecoCnLon" value="116.3974" /></div>
+              <div class="field"><label><span>输入纬度</span></label><input type="number" step="any" id="ecoCnLat" value="39.9093" /></div>
             </div>
             <div class="btn-row" style="margin-bottom:10px;">
-              <button class="btn btn-primary" id="btnPipeFwd">正向 Pipeline</button>
-              <button class="btn" id="btnPipeInv">逆向 Pipeline (反算)</button>
+              <button class="btn btn-primary" id="btnEcoChina">⚡ 调用 moongeodesy/cn</button>
             </div>
-            <div class="code-out" id="pipeOut"></div>
-          </div>
-        </div>
-      </div>
+            <div class="code-out" id="ecoChinaOut" style="max-height:130px;white-space:pre-wrap;"></div>
 
-      <!-- Sub-Pane 4: Batch CSV Converter -->
-      <div class="wb-pane" id="wb-pane-batch">
-        <div class="card">
-          <h2 class="card-title">
-            <span>批量 CSV / 多行坐标极速转换 &amp; 批量高德/百度纠偏</span>
-            <div class="btn-row">
-              <button class="btn" id="btnBatchSample">填入中国 10 城样例</button>
-              <button class="btn btn-primary" id="btnBatchRun">⚡ 批量执行转换</button>
-              <button class="btn" id="btnBatchDownloadCsv">⬇ 下载 CSV</button>
-              <button class="btn" id="btnBatchDownloadGj">⬇ 导出 GeoJSON</button>
+            <hr class="sub-divider" />
+            <div class="muted" style="font-size:12px;line-height:1.6;">
+              💡 <strong>为什么这样设计？</strong><br/>
+              在 MoonBit 开源生态中，底层 CRS 注册表应由 <code>mooncrs</code> 统一维护，底层椭球大地测量与中国偏移应由 <code>moongeodesy</code> 统一维护；<code>moonproj</code> 专注在其之上构建 <strong>d3-geo 级别的制图投影、球面拓扑裁剪、畸变审计与无头 SVG 编译层</strong>，三者组成完整、零重复的 MoonBit GIS 技术栈！
             </div>
-          </h2>
-          <div class="inline-3" style="margin-bottom:12px;">
-            <div class="field" style="margin-bottom:0;">
-              <label><span>转换引擎模式</span></label>
-              <select id="batchMode">
-                <option value="crs">任意 CRS 投影转换（零 JSON 扁平批量）</option>
-                <option value="wgs84_to_gcj02">批量 WGS84 → GCJ-02 (火星加密)</option>
-                <option value="gcj02_to_wgs84">批量 GCJ-02 → WGS84 (高德/腾讯纠偏)</option>
-                <option value="bd09_to_wgs84">批量 BD-09 → WGS84 (百度纠偏)</option>
-              </select>
-            </div>
-            <div class="field" style="margin-bottom:0;" id="batchSrcField"><label><span>源 CRS</span></label><input type="text" id="batchSrcCrs" value="EPSG:4326" /></div>
-            <div class="field" style="margin-bottom:0;" id="batchDstField"><label><span>目标 CRS</span></label><input type="text" id="batchDstCrs" value="EPSG:4527" /></div>
-          </div>
-          <div class="two-col">
-            <div class="field" style="margin-bottom:0;"><label><span>输入多行坐标（`名称,经度,纬度` 或 `经度,纬度`）</span></label><textarea id="batchInput" rows="10"></textarea></div>
-            <div class="field" style="margin-bottom:0;"><label><span>批量转换结果（CSV）</span><span class="mono muted" id="batchStatus">--</span></label><textarea id="batchOutput" rows="10" readonly></textarea></div>
           </div>
         </div>
       </div>
@@ -740,20 +513,20 @@
     <section id="tab-bench" class="tab-panel main-centered">
       <div class="card">
         <h2 class="card-title">
-          <span>⚡ 纯 MoonBit 双后端同台实时竞速：Wasm-GC vs JS ESM（四大投影家族 · 8 项实测）</span>
+          <span>⚡ 纯 MoonBit 双后端同台实时竞速：Wasm-GC vs JS ESM（制图内核 + 生态协同 · 5 项实测）</span>
           <div class="btn-row">
             <span class="pill" id="wasmEngineBadge" style="background:rgba(129,140,248,0.14);color:#c7d2fe;border-color:rgba(129,140,248,0.38);">Wasm-GC 检测中…</span>
             <select id="benchCount" style="width:auto;">
-              <option value="50000">50,000 点 / 投影</option>
-              <option value="100000" selected>100,000 点 / 投影</option>
-              <option value="250000">250,000 点 / 投影</option>
+              <option value="20000">20,000 次 / 项</option>
+              <option value="50000" selected>50,000 次 / 项</option>
+              <option value="100000">100,000 次 / 项</option>
             </select>
             <button class="btn btn-primary" id="btnRunBench">⚡ 重新运行双后端竞速</button>
           </div>
         </h2>
         <div class="bench-intro-row">
           <p class="muted" style="margin:0;">
-            同一份零依赖 MoonBit 源码同时编译为 <span class="mono" style="color:#a5b4fc">moonproj.wasm (Wasm-GC · 零导入)</span> 与 <span class="mono" style="color:#38bdf8">moonproj.js (JS ESM)</span>，在当前浏览器单线程实时对比吞吐量、体积与 IEEE-754 逐位校验和。
+            同一份 MoonBit 制图引擎同时编译为 <span class="mono" style="color:#a5b4fc">moonproj.wasm (Wasm-GC · 零导入)</span> 与 <span class="mono" style="color:#38bdf8">moonproj.js (JS ESM)</span>，在浏览器单线程实时对比 3 轴裁剪、6 瓣中断投影、Tissot 雅可比畸变与 Karney 测地线吞吐量及 IEEE-754 逐位校验和。
           </p>
           <div class="bench-legend">
             <span><span class="dot" style="background:#a78bfa"></span>Wasm-GC（零导入原生字节码）</span>
@@ -768,13 +541,13 @@
           <div class="metric-tile"><div class="k">Wasm-GC 峰值吞吐</div><div class="v" style="color:#a78bfa" id="bPeakWasm">--</div></div>
           <div class="metric-tile"><div class="k">JS ESM 峰值吞吐</div><div class="v cyan" id="bPeakJs">--</div></div>
           <div class="metric-tile"><div class="k">编译产物体积 (Wasm / JS)</div><div class="v amber" id="bBundleSize">--</div></div>
-          <div class="metric-tile"><div class="k">Karney 六阶 UTM 对比</div><div class="v" id="bUtmPts">--</div></div>
+          <div class="metric-tile"><div class="k">6 瓣 Goode 往返吞吐</div><div class="v" id="bGoodePts">--</div></div>
           <div class="metric-tile"><div class="k">IEEE-754 双后端一致校验</div><div class="v emerald" id="bVerify">--</div></div>
         </div>
       </div>
     </section>
   </main>
 
-  <script type="module" src="./app.js?v=20261224i"></script>
+  <script type="module" src="./app.js?v=20261224v3"></script>
 </body>
 </html>

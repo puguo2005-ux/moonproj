@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "puguo2005-ux/moonproj/resample"
+
+import {
+  "moonbitlang/core/debug",
+  "puguo2005-ux/moonproj/types",
+}
+
+// Values
+pub fn generate_goode_lobe_outlines() -> Array[Array[@types.Coord2D]]
+
+pub fn generate_graticule(step_lon? : Double, step_lat? : Double, max_lat? : Double, sample_deg? : Double) -> GraticuleLines
+
+pub fn generate_sphere_outline(max_lat? : Double, step_deg? : Double) -> Array[@types.Coord2D]
+
+pub fn resample_polygon(Array[@types.Coord2D], (Double, Double) -> @types.Coord2D?, tolerance? : Double, max_depth? : Int32) -> Array[@types.Coord2D]
+
+pub fn resample_polyline(Array[@types.Coord2D], (Double, Double) -> @types.Coord2D?, tolerance? : Double, max_depth? : Int32) -> Array[@types.Coord2D]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct GraticuleLines {
+  regular : Array[Array[@types.Coord2D]]
+  equator : Array[Array[@types.Coord2D]]
+  special : Array[Array[@types.Coord2D]]
+}
+
+// Type aliases
+
+// Traits
