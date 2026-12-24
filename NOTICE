@@ -1,0 +1,42 @@
+moonproj
+Copyright (c) 2026 puguo2005-ux
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+================================================================================
+Direct MoonBit Ecosystem Dependencies (declared in moon.mod)
+================================================================================
+
+1. wuhaiting321/mooncrs (v0.1.0)
+   - Repository: https://github.com/wuhaiting321/mooncrs
+   - License: Apache-2.0
+   - Usage: Reused directly in `interop/` for engineering CRS parsing (EPSG/WKT/PROJ),
+     datum transforms, and official `TransformationReport` output.
+
+2. ChrisTu117/moongeodesy (v0.2.5)
+   - Repository: https://github.com/ChrisTu117/moongeodesy
+   - License: MIT License
+   - Usage: Reused directly in `interop/` for Karney ellipsoidal geodesics,
+     rhumb lines, ellipsoidal polygon area, and WGS84/GCJ-02/BD-09 conversions.
+
+================================================================================
+Algorithmic References & Public-Domain Cartographic Assets
+================================================================================
+
+1. d3/d3-geo & d3/d3-geo-projection
+   - Repository: https://github.com/d3/d3-geo
+   - License: BSD-3-Clause
+   - Scope: Algorithmic reference for 3-axis spherical Euler rotation, spherical
+     small-circle clipping, antimeridian splitting, and adaptive great-circle
+     midpoint resampling (implemented natively in pure MoonBit).
+
+2. John P. Snyder, "Map Projections — A Working Manual"
+   - Source: U.S. Geological Survey Professional Paper 1395 (1987)
+   - License: Public Domain (U.S. Government Work)
+   - Scope: Mathematical formulas for map projections, Tissot indicatrix, and
+     cartographic distortion theory.
+
+3. Natural Earth 1:50m Cultural Vectors (web/data/world_50m.js)
+   - Source: https://www.naturalearthdata.com/
+   - License: Public Domain / CC0
+   - Scope: Used exclusively as simplified demonstration basemap geometry in the
+     interactive browser Playground (`web/`).

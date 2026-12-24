@@ -1,43 +1,59 @@
-# moonproj 精度与测试验证报告 (Accuracy & Verification Report)
+# moonproj 精度与验证报告 (Accuracy & Verification Report)
 
-本项目所有数值算法均在 `native`、`js` 与 `wasm-gc` 三端通过持续集成（GitHub Actions）自动校验，不依赖任何 C/C++ FFI。
+本项目核心制图引擎全部采用纯 MoonBit 实现（零 C/C++ FFI），通过 GitHub Actions 在 `native`、`js` 与 `wasm-gc` 三端持续校验。
 
-## 1. 验证规模汇总
+> **生态边界说明**：工程 CRS 解析（EPSG / WKT / PROJ）与基准面变换由真实依赖 `wuhaiting321/mooncrs@0.1.0` 承担，椭球测地线/恒向线/面积与中国偏移由真实依赖 `ChrisTu117/moongeodesy@0.2.5` 承担；本报告聚焦 `moonproj` 自身制图内核与跨库协同管线的精度和验证结果。
 
-| 测试模块 | 覆盖内容 | 精度指标 |
+---
+
+## 1. 模块验证覆盖矩阵
+
+| 模块 | 核心覆盖内容 | 验证精度 / 不变量 |
 | :--- | :--- | :--- |
-| `types/` & `datum/` | 椭球参数、ECEF 互转、3/7 参数 Helmert（含南北极点） | 往返误差 `< 1e-10°` / `< 1e-8 m` |
-| `parser/` & `wkt/` | PROJ string、度分秒 `DMS`、WKT1 (`.prj`)、WKT2 (ISO 19162)、PROJJSON | 跨格式转换坐标一致 `< 1e-5 m` |
-| `registry/` | 448 个全球/多国 EPSG 注册表 + 目录搜索与按经纬度推荐（WGS84、UTM 120 带、CGCS2000/北京54/西安80、欧美日澳等） | 与官方 EPSG 规则完全一致 |
-| `projections/` | 21 种地图投影（含 Karney 2011 六阶 Krüger `tmerc`/`utm`、椭球 `eqearth`、`laea`、`stere` 等） | 平面精度 `< 1e-4 m`，往返 `< 1e-9°`（`tmerc` 偏离中央经线 45° 内 `< 1e-11°`） |
-| `distortion/` | 任意投影 Tissot 指示椭圆、尺度/面积变形与子午线收敛角 | 等角投影角变形 `< 0.001°`，等面积投影面积比 `1.0000 ± 1e-4` |
-| `pipeline/` | PROJ 6+ `+proj=pipeline +step ...` 多步可逆管线（含 `cart`/`helmert`/`axisswap`/`affine`） | 3D 全管线正反算误差 `< 1e-5 m` |
-| `geodesic/` | Vincenty 椭球测地线、恒向线、等距圆与等面积纬度精确多边形面积 | 跨极地万公里航线精度 `< 1 mm`，WGS84 八分球面积精确至 16 位有效数字 |
-| `topocentric/` | 三维站心 `Geodetic ↔ ECEF ↔ ENU ↔ NED ↔ AER` 与地平线可视性 | 往返精度 `< 1e-6 m` / `< 1e-10°` |
-| `grid/` | MGRS（含挪威/斯瓦尔巴特殊带）、Plus Codes (OLC)、Geohash（含 8 邻域）、Maidenhead、XYZ/Quadkey | 编解码对齐 NGA / Google OLC 规范（北京天安门 `50SMK4849417864` / `OM89ev` / `wx4g0...`） |
-| `china/` | WGS84 ↔ GCJ-02 ↔ BD-09（不动点迭代反算） | 往返精度 `< 1e-10°`（亚毫米级） |
-| `geojson/` | RFC 7946 全 9 种类型重投影、Z 坐标保留、bbox 更新与边加密 | 往返精度 `< 1e-9°` |
-| `golden/` & `web_api/` | 全 21 种投影矩阵 + 中国 34 省会/特别行政区全链路 + 28 个多国 EPSG 四格式等价 + 全球航线/网格与 Web 桥接回归 | **全项目 211 项独立测试全绿通过** |
+| `types/` | `Vec3` 单位球向量、`BBox`、`ProjParams`、`CartoFeature`、`wrap_lon_deg/rad`、`great_circle_midpoint` | O(1) 经度归一无死循环，大圆中点保持单位球归一化 |
+| `rotation/` | `Rotation3D` 3 轴欧拉旋转（yaw λ / pitch φ / roll γ）的经纬度与 `Vec3` 正反算 | 8 组任意 3 轴斜轴正交往返 `< 1e-11`（单位球范数偏差 `< 1e-12`） |
+| `clip/` | 球面小圆地平线裁剪+圆弧缝合、反子午线 ±180° 劈裂+南极极冠闭合、Goode 6 瓣切口裁剪、2D 视口裁剪 | 空/退化/背面多边形零崩溃；跨 -40° 切口正确劈裂为东西两瓣 |
+| `resample/` | 递归球面大圆中点自适应重采样 + 经纬网/球面外框/Goode 6 瓣轮廓生成 | 直线保持 2 顶点，高纬弯曲纬线按容差自动细分加密 |
+| `projections/` | **27 种制图投影**（含 16+ 工程 CRS 库未覆盖的全球专题/折中/中断投影：`wintri`、`natearth`、`goode`、`eqearth`、`kav7`、`hammer`、`aitoff`、`robin`、`moll`、`eck4`、`sinu`、`vandg`、`ortho`、`gnom` 等）+ 3 轴旋转 `CartoProjection` | 27 种投影正反算闭环（常规 `< 1e-5°`，`cass` 偏离中央经线 11.4° `< 1e-4°`，`robin` 分段插值 `< 1e-3°`）；`NaN/Inf` 与 Goode 大洋切口反算严格抛出错误 |
+| `distortion/` | 3 轴旋转后的 Tissot 雅可比尺度 `(h, k)`、面积比 `s`、最大角变形 `ω`、子午线收敛角 `γ` + cos(φ) 加权 Airy-Kavrayskiy 区域积分与 21 投影自动选型 | 等角投影 `ω < 0.05°`；等面积专题/中断投影 `|s - 1.0| < 0.02`；`balanced` / `equal-area` / `conformal` 三种偏好排序符合制图学经典结论 |
+| `render/` | 无头纯 MoonBit SVG 矢量地图编译器（`DarkOcean` / `ClassicAtlas` / `Blueprint` 三主题、海洋/六瓣底图、经纬网、Tissot 层）+ 扁平坐标平滑形变插值 | 零 DOM/FFI 输出合法 `<svg>` 文档；XML 特殊字符 `& < > "` 严格转义；过滤 `NaN/Inf` |
+| `interop/` | 复用 `wuhaiting321/mooncrs@0.1.0` (`transform_report`) 与 `ChrisTu117/moongeodesy@0.2.5` (`Geodesic` / `Rhumb` / `polygon_area` / `cn`) | `EPSG:4326 ↔ EPSG:3857/32650` 报告完整；非法 EPSG 正确抛错；北京→纽约测地线/恒向线及 GCJ-02 往返误差 `< 1e-5°` |
+| `web_api/` | JS ESM & 零导入 Wasm-GC `foreign_library`（`FixedArray[Double]` 零 JSON 扁平投影、零 JSON `batch_distortion_flat`、SVG 编译、5 项双后端基准） | 浏览器实测 Wasm-GC 与 JS ESM 5 项基准校验和 **IEEE-754 Bit-Exact 一致** |
 
-## 2. 代表性基准校验点（北京天安门 `116.3974°E, 39.9093°N`）
+---
 
-| 目标坐标系 / 算法 | `moonproj` 输出 | 对标参考基准 | 误差 |
+## 2. 代表性实测输出（`moon run cmd/demo --target js`）
+
+### 2.1 北京天安门 (`116.3974°E, 39.9093°N`) 专题与 3 轴斜轴投影
+
+| 投影配置 | 平面坐标 `(x, y)` (m) | 面积缩放比 `s` | 最大角变形 `ω` |
 | :--- | :--- | :--- | :--- |
-| `EPSG:3857` (WebMercator) | `(12957299.2977, 4852770.7432)` | PROJ `EPSG:3857` | `< 0.01 mm` |
-| `EPSG:3395` (World Mercator) | `(12957299.2977, 4825351.8172)` | PROJ `EPSG:3395` | `< 0.01 mm` |
-| `EPSG:32650` (UTM 50N) | `(448494.0839, 4417864.2607)` | Karney / PROJ `etmerc` | `< 0.01 mm` |
-| `EPSG:4527` (CGCS2000 3° Z39) | `(39448473.4733, 4419632.1134)` | PROJ `EPSG:4527` | `< 0.01 mm` |
-| China Albers (`+proj=aea`) | `(956101.6926, 4344558.2856)` | Snyder / PROJ `aea` | `< 0.01 mm` |
-| China LCC (`+proj=lcc`) | `(956437.5062, 4654737.6553)` | Snyder / PROJ `lcc` | `< 0.01 mm` |
-| 测地线 北京 → 纽约 | `11,010,381.462 m` | Vincenty / GeographicLib | `< 1 mm` |
-| MGRS 1m 网格 | `50SMK4849417864` | NGA MGRS | 精确一致 |
-| Maidenhead 网格 | `OM89ev` | IARU Maidenhead | 精确一致 |
+| `Winkel Tripel`（3 轴斜轴 `lon_0=105°, lat_0=15°, gamma=20°`） | `(-16486, 2986420)` | `0.876×` | `7.76°` |
+| `Natural Earth`（`lon_0=105°`） | `(1019452, 4491136)` | `1.055×` | `3.05°` |
+| `Interrupted Goode Homolosine`（6 瓣中断，`lon_0=0°`） | `(10716959, 4442683)` | `1.001×` | `51.72°` |
+| `Hammer`（等面积，`lon_0=105°`） | `(1034776, 4358091)` | `1.001×` | `8.71°` |
+| `Kavrayskiy VII`（`lon_0=105°`） | `(1014520, 4442683)` | `1.044×` | `3.09°` |
+| `Equal Earth`（`lon_0=105°`） | `(969041, 4910896)` | `1.000×` | `3.17°` |
 
-## 3. 复现命令
+### 2.2 中国区域 (`73°E..135°E, 18°N..54°N`) Airy-Kavrayskiy 自动选型 Top 5
+
+| 排名 | 投影 | 综合评分 | Airy-Kavrayskiy RMS | 区域最大角变形 |
+| :--- | :--- | :--- | :--- | :--- |
+| `#1` | Equidistant Conic (`eqdc`) | `98.1 / 100` | `0.0124` | `1.53°` |
+| `#2` | Lambert Azimuthal EA (`laea`) | `97.9 / 100` | `0.0139` | `2.95°` |
+| `#3` | Azimuthal Equidistant (`aeqd`) | `97.8 / 100` | `0.0142` | `2.10°` |
+| `#4` | Lambert Conformal Conic (`lcc`) | `97.4 / 100` | `0.0170` | `0.00°` |
+| `#5` | Albers Equal Area (`aea`) | `97.2 / 100` | `0.0183` | `3.33°` |
+
+---
+
+## 3. 完整复现命令
 
 ```bash
+moon update
 moon check --target all
 moon test --target native
 moon test --target js
 moon test --target wasm-gc
+moon run cmd/demo --target js
 ```

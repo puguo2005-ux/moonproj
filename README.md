@@ -89,10 +89,14 @@ moonproj/
 
 ## ⚡ 快速上手
 
-### 1. 添加依赖
+### 1. 获取源码或添加依赖
+
+> 说明：如已发布至 `mooncakes.io`，可直接在你的 MoonBit 项目中执行 `moon add puguo2005-ux/moonproj`；若从源码直接运行本仓库示例，克隆后执行第 3 节命令即可。
 
 ```bash
-moon add puguo2005-ux/moonproj
+git clone https://github.com/puguo2005-ux/moonproj.git
+cd moonproj
+moon update
 ```
 
 ### 2. MoonBit 代码示例
@@ -142,6 +146,11 @@ moon build --target wasm-gc --release
 
 ---
 
-## 📄 License
+## 📜 许可证与上游致谢
 
-Licensed under the [Apache-2.0 License](LICENSE).
+- 本项目核心引擎（全部 `.mbt` 源码，`web/` 仅为纯前端交互演示宿主）采用 [Apache-2.0 License](LICENSE) 开源。
+- 完整直接依赖与上游参考许可声明见 [NOTICE](NOTICE)：
+  - 直接依赖：`wuhaiting321/mooncrs@0.1.0`（Apache-2.0）、`ChrisTu117/moongeodesy@0.2.5`（MIT）
+  - 算法参考：`d3/d3-geo`（BSD-3-Clause）、John P. Snyder *Map Projections — A Working Manual*（USGS 1395，Public Domain）
+  - 演示底图数据：Natural Earth 1:50m Cultural Vectors（Public Domain / CC0，仅用于 `web/` 交互演示）
+- 更多测试与精度细节见 [docs/ACCURACY.md](docs/ACCURACY.md)。
