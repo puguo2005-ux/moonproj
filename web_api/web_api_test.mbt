@@ -70,3 +70,22 @@ test "web_api flat projection, clipping, ranking, SVG compilation, interop and b
     assert_true(!chk.is_nan())
   }
 }
+
+///|
+test "batch_distortion_flat returns exact scale & omega pairs with zero JSON overhead" {
+  let pts : FixedArray[Double] = [116.4, 39.9, 0.0, 0.0, 2.35, 48.85]
+  let out = @web_api.batch_distortion_flat(
+    "eqearth",
+    105.0,
+    0.0,
+    0.0,
+    0.0 / 0.0,
+    0.0 / 0.0,
+    pts,
+  )
+  assert_eq(out.length(), 6)
+  // Equal Earth has areal scale s ≈ 1.0 everywhere
+  assert_true((out[0] - 1.0).abs() < 0.02)
+  assert_true((out[2] - 1.0).abs() < 0.02)
+  assert_true((out[4] - 1.0).abs() < 0.02)
+}

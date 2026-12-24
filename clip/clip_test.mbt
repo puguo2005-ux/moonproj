@@ -89,3 +89,39 @@ test "clip_polygon_lobe partitions polygon cleanly for Goode Homolosine lobes" {
   assert_eq(left.length(), 1)
   assert_eq(right.length(), 1)
 }
+
+///|
+test "clip handles empty, degenerate, fully-outside & Goode 6-lobe boundary rings cleanly" {
+  let rot = @rotation.Rotation3D::identity()
+  assert_eq(@clip.clip_polygon_circle([], rot, 89.5).length(), 0)
+  assert_eq(
+    @clip.clip_polygon_circle(
+      [@types.Coord2D::new(0.0, 0.0), @types.Coord2D::new(10.0, 0.0)],
+      rot,
+      89.5,
+    ).length(),
+    0,
+  )
+  // Ring on exact backside of sphere around 180°E should be fully clipped out
+  let back_ring = [
+    @types.Coord2D::new(170.0, -10.0),
+    @types.Coord2D::new(175.0, -10.0),
+    @types.Coord2D::new(175.0, 10.0),
+    @types.Coord2D::new(170.0, 10.0),
+    @types.Coord2D::new(170.0, -10.0),
+  ]
+  assert_eq(@clip.clip_polygon_circle(back_ring, rot, 89.5).length(), 0)
+
+  // Straddling Goode's -40° northern cut splits into two clean lobe pieces
+  let straddle = [
+    @types.Coord2D::new(-60.0, 10.0),
+    @types.Coord2D::new(-20.0, 10.0),
+    @types.Coord2D::new(-20.0, 40.0),
+    @types.Coord2D::new(-60.0, 40.0),
+    @types.Coord2D::new(-60.0, 10.0),
+  ]
+  let nw = @clip.clip_polygon_lobe(straddle, rot, -179.9, -40.0, 0.0, 89.2)
+  let ne = @clip.clip_polygon_lobe(straddle, rot, -40.0, 179.9, 0.0, 89.2)
+  assert_eq(nw.length(), 1)
+  assert_eq(ne.length(), 1)
+}

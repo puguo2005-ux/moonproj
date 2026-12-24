@@ -553,8 +553,14 @@ pub fn GoodeHomolosineProj::inverse(
   x_in : Double,
   y_in : Double,
 ) -> @types.Coord2D raise @types.ProjError {
+  if x_in.is_nan() || y_in.is_nan() || x_in.is_inf() || y_in.is_inf() {
+    raise @types.ProjError::InvalidParameter("GoodeHomolosine non-finite input")
+  }
   let x = (x_in * self.to_meter - self.x_0) / self.a
   let y = (y_in * self.to_meter - self.y_0) / self.a
+  if x.abs() > @types.PI + 0.05 {
+    raise @types.ProjError::OutOfDomain("GoodeHomolosine x outside domain")
+  }
   let x_deg = @types.rad_to_deg(x)
   let cm_deg = goode_lobe_cm_deg(x_deg, y)
   let cm_rad = @types.deg_to_rad(cm_deg)
@@ -684,6 +690,12 @@ pub fn CartoProjection::forward_deg(
   lon_deg : Double,
   lat_deg : Double,
 ) -> @types.Coord2D raise @types.ProjError {
+  if lon_deg.is_nan() ||
+    lat_deg.is_nan() ||
+    lon_deg.is_inf() ||
+    lat_deg.is_inf() {
+    raise @types.ProjError::InvalidParameter("non-finite geographic coordinate")
+  }
   let pt = if self.rotation.is_identity {
     @types.Coord2D::new(lon_deg, lat_deg)
   } else {
@@ -699,6 +711,9 @@ pub fn CartoProjection::inverse_deg(
   x : Double,
   y : Double,
 ) -> @types.Coord2D raise @types.ProjError {
+  if x.is_nan() || y.is_nan() || x.is_inf() || y.is_inf() {
+    raise @types.ProjError::InvalidParameter("non-finite projected coordinate")
+  }
   let rad = self.proj.inverse(x, y)
   let deg = @types.Coord2D::new(
     @types.rad_to_deg(rad.x),

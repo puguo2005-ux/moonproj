@@ -54,7 +54,7 @@ export const PROJECTION_CATALOG = [
       const o = normBuildOpts(a, b);
       return `+proj=ortho +lon_0=${o.lon0} +lat_0=${o.lat0} +datum=WGS84 +units=m`;
     },
-    note: "太空正射视角，支持按住鼠标直接旋转地球、滚轮对准光标无级缩放、悬停识别 177 国。",
+    note: "太空正射视角，支持按住鼠标直接旋转地球、滚轮对准光标无级缩放、悬停识别 225 国。",
   },
   {
     id: "laea",

@@ -46,3 +46,21 @@ test "moongeodesy integration computes Beijing->New York geodesic vs rhumb and C
   assert_true((back.x - 116.3974).abs() < 1.0e-5)
   assert_true((back.y - 39.9093).abs() < 1.0e-5)
 }
+
+///|
+test "interop rejects invalid CRS definitions cleanly and supports CGCS2000 & UTM" {
+  let bad : Result[@interop.CrsReportResult, @types.ProjError] = Ok(
+    @interop.mooncrs_transform_with_report(
+      "EPSG:9999999", "EPSG:4326", 0.0, 0.0,
+    ),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(bad is Err(_))
+
+  let utm = @interop.mooncrs_transform_with_report(
+    "EPSG:4326", "EPSG:32650", 116.3974, 39.9093,
+  )
+  assert_true((utm.x - 448494.0).abs() < 200.0)
+  assert_true((utm.y - 4417865.0).abs() < 200.0)
+}

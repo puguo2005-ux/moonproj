@@ -159,17 +159,30 @@ fn build_path_d(
     return ""
   }
   let sb = StringBuilder()
+  let mut started = false
+  let mut emitted = 0
   for i = 0; i < pts.length(); i = i + 1 {
-    let sx = cx + (pts[i].x - mid_x) * scale
-    let sy = cy - (pts[i].y - mid_y) * scale
-    if i == 0 {
+    let x = pts[i].x
+    let y = pts[i].y
+    if x.is_nan() || y.is_nan() || x.is_inf() || y.is_inf() {
+      started = false
+      continue
+    }
+    let sx = cx + (x - mid_x) * scale
+    let sy = cy - (y - mid_y) * scale
+    if !started {
       sb.write_string("M")
+      started = true
     } else {
       sb.write_string("L")
     }
     sb.write_string(fmt1(sx))
     sb.write_string(",")
     sb.write_string(fmt1(sy))
+    emitted = emitted + 1
+  }
+  if emitted < 2 {
+    return ""
   }
   if close {
     sb.write_string("Z")
@@ -466,17 +479,19 @@ pub fn render_svg_map(
     let stroke = if is_hl { pal.highlight_stroke } else { pal.land_stroke }
     let sw = if is_hl { "1.25" } else { "0.7" }
     let d_sb = StringBuilder()
+    let mut has_seg = false
     for r = 0; r < rings.length(); r = r + 1 {
       let seg = build_path_d(rings[r], scale, cx, cy, mid_x, mid_y, true)
       if seg.length() > 0 {
-        if d_sb.to_string().length() > 0 {
+        if has_seg {
           d_sb.write_string(" ")
         }
         d_sb.write_string(seg)
+        has_seg = true
       }
     }
-    let d_all = d_sb.to_string()
-    if d_all.length() > 0 {
+    if has_seg {
+      let d_all = d_sb.to_string()
       sb.write_string("    <path data-id=\"")
       sb.write_string(xml_escape(fid))
       sb.write_string("\" data-name=\"")

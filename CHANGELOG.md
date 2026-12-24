@@ -27,8 +27,8 @@ All notable changes to `puguo2005-ux/moonproj` are documented in this file.
 
 ### Verification
 - `moon check --target all` (`native`, `js`, `wasm-gc`): **0 warnings, 0 errors**.
-- `moon test --target js` & `moon test --target wasm-gc`: **28/28 tests passing** on both targets.
-- Browser QA on all 5 tabs: **0 console errors, 0 failed network requests**, verified 6-lobe Goode, 3-axis oblique Winkel Tripel, 227 KB pure-MoonBit SVG export, Airy-Kavrayskiy leaderboard, `mooncrs`/`moongeodesy` interop, and Wasm-GC vs JS ESM bit-exact benchmark.
+- `moon test --target js` & `moon test --target wasm-gc`: **35/35 tests passing** on both targets (including NaN/Inf guards, 3-axis orthogonality, Goode ocean-cut rejection, XML escaping, and zero-JSON `batch_distortion_flat`).
+- Browser QA on all 5 tabs: **0 console errors, 0 failed network requests**, verified 6-lobe Goode, 3-axis oblique Winkel Tripel, 227 KB pure-MoonBit SVG export, 15.8 ms zero-JSON 225-country heatmap, collision-free city labels, full-width Airy-Kavrayskiy leaderboard, `mooncrs`/`moongeodesy` interop, and Wasm-GC vs JS ESM bit-exact benchmark.
 
 ## [0.1.0] - 2026-12-22 — Initial Prototype
 - Initial prototype repository with 21 projections, Tissot indicatrix, 3D Space Globe Playground, and multi-target CI / GitHub Pages deployment.

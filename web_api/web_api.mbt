@@ -258,6 +258,37 @@ pub fn morph_coords_flat(
 }
 
 ///|
+/// High-speed zero-JSON batch local distortion factors for live 225-country heatmaps:
+/// Input `[lon0, lat0, lon1, lat1, ...]` -> Output `[s0, omega_deg0, s1, omega_deg1, ...]`
+/// (`NaN, NaN` for out-of-domain points). Replaces 225 JSON parses/frame with 1 flat call!
+#export_name("batch_distortion_flat")
+pub fn batch_distortion_flat(
+  proj_id : String,
+  lon_0 : Double,
+  lat_0 : Double,
+  gamma : Double,
+  lat_1 : Double,
+  lat_2 : Double,
+  coords : FixedArray[Double],
+) -> FixedArray[Double] {
+  let n = coords.length()
+  let out : FixedArray[Double] = FixedArray::make(n, 0.0 / 0.0)
+  let p = build_params(proj_id, lon_0, lat_0, gamma, lat_1, lat_2)
+  let mut i = 0
+  while i + 1 < n {
+    try {
+      let f = @distortion.compute_factors(p, coords[i], coords[i + 1])
+      out[i] = f.areal_scale
+      out[i + 1] = f.max_angular_distortion_deg
+    } catch {
+      _ => ()
+    }
+    i = i + 2
+  }
+  out
+}
+
+///|
 /// Compute local Tissot indicatrix & distortion factors at `(lon_deg, lat_deg)`.
 #export_name("distortion_point_json")
 pub fn distortion_point_json(

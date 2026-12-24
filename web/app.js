@@ -1,6 +1,7 @@
-import * as moonproj from "./vendor/moonproj.js?v=20261224v3";
+import * as moonproj from "./vendor/moonproj.js?v=20261224v5";
 import {
   NE_FEATURES,
+  NE_CENTROIDS_FLAT,
   MAJOR_CITIES,
   PROJECTION_CATALOG,
   buildGraticule,
@@ -11,7 +12,7 @@ import {
   prepareCustomRingsForProjection,
   findCountryAtLonLat,
   getAnalyticalBounds,
-} from "./world_data.js?v=20261224v3";
+} from "./world_data.js?v=20261224v5";
 
 // ==================== HELPERS & PRECOMPUTED GEOMETRY ====================
 const $ = (id) => document.getElementById(id);
@@ -150,7 +151,7 @@ document.querySelectorAll(".copy-btn").forEach((btn) => {
 const statusEl = $("engineStatus");
 try {
   const probe = parseRes(moonproj.project_point_json("wintri", 105, 0, 0, NaN, NaN, 116.3974, 39.9093));
-  statusEl.textContent = probe.ok ? "MoonBit · 27 Proj · 28 Tests ✓" : "Engine Error";
+  statusEl.textContent = probe.ok ? "MoonBit · 27 Proj · 35 Tests ✓" : "Engine Error";
 } catch (err) {
   statusEl.textContent = "Load Failed";
   console.error(err);
@@ -320,6 +321,41 @@ function computeCountryMetrics(feat) {
     totalPerim += res[1] || 0;
   }
   return { areaKm2: totalArea, perimKm: totalPerim };
+}
+
+function drawCityLabelsDecluttered(ctx, cOut, toScreen, th, w, h) {
+  ctx.font = "600 11px -apple-system, 'PingFang SC', sans-serif";
+  const boxes = [];
+  for (let i = 0; i < MAJOR_CITIES.length; i++) {
+    const x = cOut[i * 2], y = cOut[i * 2 + 1];
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const [sx, sy] = toScreen(x, y);
+    if (sx < -20 || sx > w + 20 || sy < -20 || sy > h + 20) continue;
+    ctx.fillStyle = th.cityDot;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    const name = MAJOR_CITIES[i].name;
+    const tw = ctx.measureText(name).width + 6;
+    const lx = sx + 5;
+    const ly = sy - 8;
+    let collides = false;
+    for (let b = 0; b < boxes.length; b++) {
+      const o = boxes[b];
+      if (lx < o.x2 && lx + tw > o.x1 && ly < o.y2 && ly + 13 > o.y1) {
+        collides = true;
+        break;
+      }
+    }
+    if (!collides) {
+      boxes.push({ x1: lx, y1: ly, x2: lx + tw, y2: ly + 13 });
+      ctx.lineWidth = 2.8;
+      ctx.strokeStyle = th.labelHalo;
+      ctx.strokeText(name, sx + 5, sy + 3);
+      ctx.fillStyle = th.labelFill;
+      ctx.fillText(name, sx + 5, sy + 3);
+    }
+  }
 }
 
 function drawStarfield(ctx, w, h) {
@@ -536,23 +572,9 @@ function renderHeroGlobe() {
     }
   }
 
-  // Cities
+  // Cities (with collision decluttering)
   const cOut = projectFlatWith(args, CITIES_FLAT);
-  ctx.font = "600 11px -apple-system, 'PingFang SC', sans-serif";
-  for (let i = 0; i < MAJOR_CITIES.length; i++) {
-    const x = cOut[i * 2], y = cOut[i * 2 + 1];
-    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-    const [sx, sy] = toScreen(x, y);
-    ctx.fillStyle = th.cityDot;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 2.7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = th.labelHalo;
-    ctx.strokeText(MAJOR_CITIES[i].name, sx + 5, sy + 3);
-    ctx.fillStyle = th.labelFill;
-    ctx.fillText(MAJOR_CITIES[i].name, sx + 5, sy + 3);
-  }
+  drawCityLabelsDecluttered(ctx, cOut, toScreen, th, w, h);
 
   // Outer rim
   ctx.strokeStyle = th.oceanStroke;
@@ -891,17 +913,24 @@ function renderMapOnCanvas(canvas, item, isPrimary) {
   const owned = prepareOwnedCountryPolygons(item.id, args.lon0, args.lat0, conicSign, args.gamma);
   const ownedProj = projectPolysFlat(args, owned.polys);
 
-  // Optional distortion heatmap mode
+  // Optional distortion heatmap mode (zero-JSON single flat batch call + memoized!)
   const hmMode = $("heatmapMode").value;
   let hmColors = null;
   if (hmMode !== "none") {
+    const hmKey = `${args.id}|${args.lon0.toFixed(1)}|${args.lat0.toFixed(1)}|${args.gamma.toFixed(1)}|${args.lat1}|${args.lat2}`;
+    if (!renderMapOnCanvas._hmCache || renderMapOnCanvas._hmCache.key !== hmKey) {
+      renderMapOnCanvas._hmCache = {
+        key: hmKey,
+        flat: moonproj.batch_distortion_flat(args.id, args.lon0, args.lat0, args.gamma, args.lat1, args.lat2, NE_CENTROIDS_FLAT),
+      };
+    }
+    const dFlat = renderMapOnCanvas._hmCache.flat;
     hmColors = new Map();
     for (let i = 0; i < NE_FEATURES.length; i++) {
-      const f = NE_FEATURES[i];
-      if (!f.centroid) continue;
-      const d = parseRes(moonproj.distortion_point_json(args.id, args.lon0, args.lat0, args.gamma, args.lat1, args.lat2, f.centroid[0], f.centroid[1]));
-      if (d.ok) {
-        const val = hmMode === "area" ? Math.abs(Math.log2(Math.max(d.s, 1e-6))) : d.omega_deg;
+      const sVal = dFlat[i * 2];
+      const omVal = dFlat[i * 2 + 1];
+      if (Number.isFinite(sVal) && Number.isFinite(omVal)) {
+        const val = hmMode === "area" ? Math.abs(Math.log2(Math.max(sVal, 1e-6))) : omVal;
         hmColors.set(i, heatColor(val, hmMode));
       }
     }
@@ -947,9 +976,16 @@ function renderMapOnCanvas(canvas, item, isPrimary) {
     ctx.restore();
   }
 
-  // Tissot Indicatrices
+  // Tissot Indicatrices (memoized by projection parameters for instant hover/zoom!)
   if ($("chkTissot").checked) {
-    const tRes = parseRes(moonproj.tissot_grid_json(args.id, args.lon0, args.lat0, args.gamma, args.lat1, args.lat2, 420000));
+    const tKey = `${args.id}|${args.lon0.toFixed(1)}|${args.lat0.toFixed(1)}|${args.gamma.toFixed(1)}|${args.lat1}|${args.lat2}`;
+    if (!renderMapOnCanvas._tCache) renderMapOnCanvas._tCache = new Map();
+    let tRes = renderMapOnCanvas._tCache.get(tKey);
+    if (!tRes) {
+      tRes = parseRes(moonproj.tissot_grid_json(args.id, args.lon0, args.lat0, args.gamma, args.lat1, args.lat2, 420000));
+      if (renderMapOnCanvas._tCache.size > 16) renderMapOnCanvas._tCache.clear();
+      renderMapOnCanvas._tCache.set(tKey, tRes);
+    }
     if (tRes.ok) {
       for (const el of tRes.ellipses) {
         const col = el.omega_deg < 10 && Math.abs(el.s - 1) < 0.25 ? "#34d399" : el.omega_deg < 35 ? "#f59e0b" : "#fb7185";
@@ -1009,24 +1045,10 @@ function renderMapOnCanvas(canvas, item, isPrimary) {
     ctx.restore();
   }
 
-  // Cities & Probe Marker
+  // Cities & Probe Marker (with collision decluttering)
   if ($("chkCities").checked) {
     const cOut = projectFlatWith(args, CITIES_FLAT);
-    ctx.font = "600 11px -apple-system, 'PingFang SC', sans-serif";
-    for (let i = 0; i < MAJOR_CITIES.length; i++) {
-      const x = cOut[i * 2], y = cOut[i * 2 + 1];
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      const [sx, sy] = toScreen(x, y);
-      ctx.fillStyle = th.cityDot;
-      ctx.beginPath();
-      ctx.arc(sx, sy, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.lineWidth = 2.8;
-      ctx.strokeStyle = th.labelHalo;
-      ctx.strokeText(MAJOR_CITIES[i].name, sx + 5, sy + 3);
-      ctx.fillStyle = th.labelFill;
-      ctx.fillText(MAJOR_CITIES[i].name, sx + 5, sy + 3);
-    }
+    drawCityLabelsDecluttered(ctx, cOut, toScreen, th, w, h);
   }
 
   const pOut = projectFlatWith(args, [studioState.probeLon, studioState.probeLat]);
@@ -1427,11 +1449,11 @@ function runDistortionAudit() {
     if (idx === 0) tr.className = "top-row";
     tr.innerHTML = `
       <td class="mono" style="font-weight:700;color:${idx === 0 ? "#34d399" : idx < 3 ? "#38bdf8" : "var(--muted)"}">#${r.rank}</td>
-      <td><strong>${r.proj_name}</strong> <span class="mono muted">(${r.proj_id})</span></td>
+      <td title="${r.proj_name} (${r.proj_id})"><strong>${r.proj_name}</strong></td>
       <td><span class="cat-tag ${r.category}">${r.category}</span></td>
       <td class="mono">${r.airy_kavrayskiy_rms.toFixed(4)}</td>
       <td class="mono" style="color:${r.rms_area_log2 < 0.02 ? "#34d399" : "var(--text)"}">${r.rms_area_log2.toFixed(4)}</td>
-      <td class="mono" style="color:${r.rms_angular_deg < 0.2 ? "#f59e0b" : "var(--text)"}">${r.rms_angular_deg.toFixed(2)}°</td>
+      <td class="mono" style="color:${r.rms_angular_deg < 0.2 ? "#f59e0b" : "var(--text)"}">${r.rms_angular_deg.toFixed(1)}°</td>
       <td class="mono">${r.coverage_pct.toFixed(0)}%</td>
       <td>
         <span class="score-bar-track"><span class="score-bar-fill" style="width:${Math.max(2, Math.min(100, r.score)).toFixed(1)}%"></span></span>
@@ -1786,7 +1808,7 @@ const BENCH_CASES = [
 async function initWasmBackend() {
   const badge = $("wasmEngineBadge");
   try {
-    const wRes = await fetch("./vendor/moonproj.wasm?v=20261224v3");
+    const wRes = await fetch("./vendor/moonproj.wasm?v=20261224v5");
     const buf = await wRes.arrayBuffer();
     wasmBundleBytes = buf.byteLength;
     jsBundleBytes = 1604400;

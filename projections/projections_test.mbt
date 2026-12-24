@@ -85,3 +85,31 @@ test "all 27 projections round-trip Beijing cleanly" {
     }
   }
 }
+
+///|
+test "CartoProjection rejects NaN/Inf and Goode rejects ocean interruption cuts" {
+  let cp = @projections.CartoProjection::from_params(
+    @types.ProjParams::new("wintri", lon_0=105.0, lat_0=15.0, gamma=20.0),
+  )
+  let nan = 0.0 / 0.0
+  let r_nan : Result[@types.Coord2D, @types.ProjError] = Ok(
+    cp.forward_deg(nan, 30.0),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(r_nan is Err(_))
+
+  let goode = @projections.GoodeHomolosineProj::from_params(
+    @types.ProjParams::new("goode"),
+  )
+  // High-latitude point inside North Atlantic ocean cut between NW & NE lobes must raise OutOfDomain
+  let cut_res : Result[@types.Coord2D, @types.ProjError] = Ok(
+    goode.inverse(
+      -40.0 * @types.DEG_TO_RAD * 6378137.0,
+      80.0 * @types.DEG_TO_RAD * 6378137.0,
+    ),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(cut_res is Err(_))
+}

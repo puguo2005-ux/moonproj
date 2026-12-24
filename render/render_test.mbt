@@ -66,3 +66,19 @@ test "synchronized flat coordinate morphing interpolates smoothly" {
   assert_true((mid[2] - 150.0).abs() < 1.0e-9)
   assert_true((mid[3] - 0.0).abs() < 1.0e-9)
 }
+
+///|
+test "headless SVG compiler escapes XML metadata and handles empty feature list cleanly" {
+  let svg = @render.render_svg_map(
+    @types.ProjParams::new("natearth", lon_0=0.0),
+    [],
+    config=@render.SvgMapConfig::default(
+      title="World <Map> & \"Atlas\"",
+      show_graticule=true,
+      show_tissot=false,
+    ),
+  )
+  assert_true(svg.contains("&lt;Map&gt; &amp; &quot;Atlas&quot;"))
+  assert_true(svg.contains("</svg>"))
+  assert_true(!svg.contains("NaN"))
+}

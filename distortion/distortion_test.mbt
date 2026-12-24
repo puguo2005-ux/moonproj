@@ -61,3 +61,26 @@ test "Airy-Kavrayskiy regional audit ranks global & China projections accurately
   assert_true(china_rank[0].airy_kavrayskiy_rms < 0.06)
   assert_true(china_rank[0].score > 90.0)
 }
+
+///|
+test "Airy-Kavrayskiy priority modes select equal-area and conformal winners appropriately" {
+  let ea_rank = @distortion.rank_projections_for_region(
+    -170.0,
+    -70.0,
+    170.0,
+    70.0,
+    step_deg=24.0,
+    priority="equal-area",
+  )
+  assert_true(ea_rank[0].rms_area_log2 < 0.05)
+
+  let conf_rank = @distortion.rank_projections_for_region(
+    73.0,
+    18.0,
+    135.0,
+    54.0,
+    step_deg=10.0,
+    priority="conformal",
+  )
+  assert_true(conf_rank[0].rms_angular_deg < 0.2)
+}

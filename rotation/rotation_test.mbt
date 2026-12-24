@@ -46,3 +46,32 @@ test "Rotation3D north pole centering turns meridian into equator" {
   let eq = rot.forward(0.0, 0.0)
   assert_true((eq.y + 90.0).abs() < 1.0e-10)
 }
+
+///|
+test "Rotation3D preserves unit norm and exact orthogonality across 8 3-axis orientations" {
+  let configs = [
+    (0.0, 0.0, 0.0),
+    (105.0, 35.0, 0.0),
+    (-74.0, 40.7, 25.0),
+    (180.0, -45.0, -60.0),
+    (-179.5, 70.0, 135.0),
+    (45.0, -80.0, -170.0),
+    (120.0, 0.0, 90.0),
+    (-30.0, 55.0, -45.0),
+  ]
+  for i = 0; i < configs.length(); i = i + 1 {
+    let (lo, la, ga) = configs[i]
+    let rot = @rotation.Rotation3D::from_center(
+      lo,
+      center_lat=la,
+      roll_gamma=ga,
+    )
+    let v = @types.lonlat_to_vec3(116.4, 39.9)
+    let rv = rot.forward_vec3(v)
+    assert_true((rv.norm() - 1.0).abs() < 1.0e-12)
+    let bv = rot.inverse_vec3(rv)
+    assert_true((bv.x - v.x).abs() < 1.0e-11)
+    assert_true((bv.y - v.y).abs() < 1.0e-11)
+    assert_true((bv.z - v.z).abs() < 1.0e-11)
+  }
+}
