@@ -25,6 +25,9 @@ jobs:
       - name: Check MoonBit Version
         run: moon version --all
 
+      - name: Update Mooncakes Registry Index
+        run: moon update
+
       - name: Type Check (${{ matrix.target }})
         run: moon check --target ${{ matrix.target }}
 
