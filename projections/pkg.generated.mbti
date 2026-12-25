@@ -318,6 +318,18 @@ pub fn MollProj::from_params(@types.ProjParams) -> Self
 pub fn MollProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
+pub(all) struct NaturalEarth2Proj {
+  a : Double
+  lon_0 : Double
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+}
+pub fn NaturalEarth2Proj::forward(Self, Double, Double) -> @types.Coord2D
+pub fn NaturalEarth2Proj::from_params(@types.ProjParams) -> Self
+pub fn NaturalEarth2Proj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+
+#derive(Eq, @debug.Debug)
 pub(all) struct NaturalEarthProj {
   a : Double
   lon_0 : Double
@@ -389,6 +401,8 @@ pub(all) enum Projection {
   Hammer(HammerProj)
   Aitoff(AitoffProj)
   GoodeHomolosine(GoodeHomolosineProj)
+  NaturalEarth2(NaturalEarth2Proj)
+  Spilhaus(SpilhausProj)
 }
 pub fn Projection::forward(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 pub fn Projection::from_params(@types.ProjParams) -> Self raise @types.ProjError
@@ -421,6 +435,18 @@ pub(all) struct SinuProj {
 pub fn SinuProj::forward(Self, Double, Double) -> @types.Coord2D
 pub fn SinuProj::from_params(@types.ProjParams) -> Self
 pub fn SinuProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpilhausProj {
+  a : Double
+  rot : @rotation.Rotation3D
+  x_0 : Double
+  y_0 : Double
+  to_meter : Double
+}
+pub fn SpilhausProj::forward(Self, Double, Double) -> @types.Coord2D
+pub fn SpilhausProj::from_params(@types.ProjParams) -> Self
+pub fn SpilhausProj::inverse(Self, Double, Double) -> @types.Coord2D raise @types.ProjError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct StereProj {

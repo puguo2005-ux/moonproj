@@ -12,10 +12,10 @@
 | :--- | :--- | :--- |
 | `types/` | `Vec3` 单位球向量、`BBox`、`ProjParams`、`CartoFeature`、`wrap_lon_deg/rad`、`great_circle_midpoint` | O(1) 经度归一无死循环，大圆中点保持单位球归一化 |
 | `rotation/` | `Rotation3D` 3 轴欧拉旋转（yaw λ / pitch φ / roll γ）的经纬度与 `Vec3` 正反算 | 8 组任意 3 轴斜轴正交往返 `< 1e-11`（单位球范数偏差 `< 1e-12`） |
-| `clip/` | 球面小圆地平线裁剪+圆弧缝合、反子午线 ±180° 劈裂+南极极冠闭合、Goode 6 瓣切口裁剪、2D 视口裁剪 | 空/退化/背面多边形零崩溃；跨 -40° 切口正确劈裂为东西两瓣 |
+| `clip/` | 球面小圆地平线裁剪+圆弧缝合、反子午线 ±180° 劈裂+南极极冠闭合、Goode 6 瓣切口裁剪、**带孔洞球面多边形（`SphericalPolygon`）绕向归一与内外环裁剪**、2D 视口裁剪 | 球面八分球体解析面积精确至 `π/2 sr (< 1e-12)`；反绕外环/孔洞自动修复；南非含莱索托孔洞与跨 ±180° 带孔多边形裁剪不丢洞 |
 | `resample/` | 递归球面大圆中点自适应重采样 + 经纬网/球面外框/Goode 6 瓣轮廓生成 | 直线保持 2 顶点，高纬弯曲纬线按容差自动细分加密 |
-| `projections/` | **27 种制图投影**（含 16+ 工程 CRS 库未覆盖的全球专题/折中/中断投影：`wintri`、`natearth`、`goode`、`eqearth`、`kav7`、`hammer`、`aitoff`、`robin`、`moll`、`eck4`、`sinu`、`vandg`、`ortho`、`gnom` 等）+ 3 轴旋转 `CartoProjection` | 27 种投影正反算闭环（常规 `< 1e-5°`，`cass` 偏离中央经线 11.4° `< 1e-4°`，`robin` 分段插值 `< 1e-3°`）；`NaN/Inf` 与 Goode 大洋切口反算严格抛出错误 |
-| `distortion/` | 3 轴旋转后的 Tissot 雅可比尺度 `(h, k)`、面积比 `s`、最大角变形 `ω`、子午线收敛角 `γ` + cos(φ) 加权 Airy-Kavrayskiy 区域积分与 21 投影自动选型 | 等角投影 `ω < 0.05°`；等面积专题/中断投影 `|s - 1.0| < 0.02`；`balanced` / `equal-area` / `conformal` 三种偏好排序符合制图学经典结论 |
+| `projections/` | **29 种制图投影**（含 18+ 工程 CRS 库未覆盖的全球专题/折中/海洋/中断投影：`spilhaus`、`natearth2`、`wintri`、`natearth`、`goode`、`eqearth`、`kav7`、`hammer`、`aitoff`、`robin`、`moll`、`eck4`、`sinu`、`vandg`、`ortho`、`gnom` 等）+ 3 轴旋转 `CartoProjection` | 29 种投影正反算闭环；`spilhaus` 球面严格等角 `ω < 0.002°`（WGS84 扁率本底 `0.3849°`）；`natearth2` 对拍 `d3-geo-projection@4.0.1` 残差 `9.3e-10 m`；`NaN/Inf` 与 Goode 大洋切口反算严格报错 |
+| `distortion/` | 3 轴旋转 Tissot 畸变椭圆 + Airy-Kavrayskiy 区域积分 + **Auto-Cartographer 多边形掩膜积分与斜轴/圆锥参数自动寻优**（`optimize_projection_for_polygon`） | 等角投影 `ω < 0.05°`；日本 NE-SW 斜带多边形上自动寻优斜轴 Mercator 将 AK-RMS 从 `0.2398` 降至 `0.0024`（**-99.0%**） |
 | `render/` | 无头纯 MoonBit SVG 矢量地图编译器（`DarkOcean` / `ClassicAtlas` / `Blueprint` 三主题、海洋/六瓣底图、经纬网、Tissot 层）+ 扁平坐标平滑形变插值 | 零 DOM/FFI 输出合法 `<svg>` 文档；XML 特殊字符 `& < > "` 严格转义；过滤 `NaN/Inf` |
 | `interop/` | 复用 `wuhaiting321/mooncrs@0.1.0` (`transform_report`) 与 `ChrisTu117/moongeodesy@0.2.5` (`Geodesic` / `Rhumb` / `polygon_area` / `cn`) | `EPSG:4326 ↔ EPSG:3857/32650` 报告完整；非法 EPSG 正确抛错；北京→纽约测地线/恒向线及 GCJ-02 往返误差 `< 1e-5°` |
 | `web_api/` | JS ESM & 零导入 Wasm-GC `foreign_library`（`FixedArray[Double]` 零 JSON 扁平投影、零 JSON `batch_distortion_flat`、SVG 编译、5 项双后端基准） | 浏览器实测 Wasm-GC 与 JS ESM 5 项基准校验和 **IEEE-754 Bit-Exact 一致** |
@@ -54,7 +54,7 @@
 | 校验项 | 外部权威基线 | 实测最大残差 | 备注 |
 | :--- | :--- | :--- | :--- |
 | `Winkel Tripel` (`wintri`) 6 城 | `d3-geo-projection@4.0.1::geoWinkel3` | `9.3 × 10⁻¹⁰ m`（亚纳米） | 严格一致 |
-| `Natural Earth` (`natearth`) 6 城 | `d3-geo@3.1.2::geoNaturalEarth1` | `1.9 × 10⁻⁹ m`（纳米级） | 严格一致 |
+| `Natural Earth` (`natearth`) & `Natural Earth II` (`natearth2`) | `d3-geo@3.1.2` & `d3-geo-projection@4.0.1` | `1.9 × 10⁻⁹ m` / `9.3 × 10⁻¹⁰ m`（亚纳米） | 严格一致（`natearth2` 北京/悉尼误差 `0.00 m`） |
 | `Interrupted Goode Homolosine` (`goode`) 6 瓣 8 城 | `d3-geo-projection@4.0.1::geoInterruptedHomolosine` | `8.6 × 10⁻⁹ m`（纳米级） | 覆盖全部 6 瓣 + 正弦/摩尔魏特拼接带 |
 | `Kavrayskiy VII` / `Hammer` / `Aitoff` | `d3-geo-projection@4.0.1` | `< 1.9 × 10⁻⁹ m`（纳米级） | 严格一致 |
 | `Mollweide` / `Sinusoidal` / `Equal Earth`（球面模式） | `d3-geo@3.1.2` & `d3-geo-projection@4.0.1` | `< 1.0 × 10⁻⁵ m` | 注：默认 WGS84 椭球模式与球面基线存在正常 ~20 km 地球扁率差 |
@@ -62,6 +62,9 @@
 | Snyder USGS 1395 & `d3-geo@3.1.2` 球面方位/伪圆柱算例 | USGS 1395 p.311 / p.332 / p.365 & `d3-geo@3.1.2` (`ortho` / `laea` / `aeqd` / `gnom` / `sinu`) | `< 1.0 × 10⁻¹²`（`sinu` `< 10⁻⁷`） | 与教材解析解及 `d3-geo@3.1.2` 达 1 ULP~10⁻¹² 级一致 |
 | 真实复杂国界拓扑回归（Natural Earth 1:50m） | 斐济 `FJI`（跨 ±180°）、南极 `ATA`（极冠）、格陵兰 `GRL`（跨 Goode -40° 切口） | 零跨图拉丝、零 `NaN/Inf` | **曾实际捕获并修复 Goode -40° 切口边界顶点归瓣跳变 Bug（`1e-5°` 内缩修复）** |
 | Fisher-Jenks 自然断点动态规划 & 出版级 SVG 要素 | Python 穷举全局最优断点 + GVF 精确基线（[render/choropleth_test.mbt](../render/choropleth_test.mbt)） | GVF 误差 `< 1.0 × 10⁻¹²` | 覆盖 `10¹²` 大偏移数值稳定性、负值/NaN 过滤、动态比例尺、`γ` 收敛角指北针、图廓刻度与 XML 转义 |
+| Spilhaus 全球连贯海洋投影 (`spilhaus`) | Adams World in a Square II 复数 Carlson $R_F$ + Spilhaus 1942 南大洋斜轴 | 往返 `< 10⁻⁶°`，球面等角 `ω < 0.002°` | 前/后双半球严格等角，五大洋连贯无大洋切口 |
+| 带孔洞球面多边形裁剪 (`clip/spherical_holes.mbt`) | 球面八分球体解析面积 `π/2 sr` + 南非/莱索托孔洞 + 跨 ±180° 孔洞测试 | 面积误差 `< 10⁻¹² sr` | 自动修正反绕外环/孔洞，`fill-rule="evenodd"` 渲染 |
+| 跨引擎真实性能基准 | `d3-geo@3.1.2` & `d3-geo-projection@4.0.1`（见 [docs/BENCHMARKS.md](BENCHMARKS.md)） | JS ESM `1.04×–1.11×` 领先 `d3-geo`；Wasm-GC 跨库负载 `1.58×` 领先 JS | 100k 点批量投影 5 次中位数实测，脚本完全可复现 |
 
 ---
 

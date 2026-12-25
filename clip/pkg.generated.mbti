@@ -2,6 +2,7 @@
 package "puguo2005-ux/moonproj/clip"
 
 import {
+  "moonbitlang/core/debug",
   "puguo2005-ux/moonproj/rotation",
   "puguo2005-ux/moonproj/types",
 }
@@ -21,9 +22,27 @@ pub fn clip_polyline_circle(Array[@types.Coord2D], @rotation.Rotation3D, Double)
 
 pub fn clip_polyline_extent(Array[@types.Coord2D], @types.BBox) -> Array[Array[@types.Coord2D]]
 
+pub fn clip_spherical_polygon_antimeridian(SphericalPolygon, @rotation.Rotation3D) -> Array[SphericalPolygon]
+
+pub fn clip_spherical_polygon_circle(SphericalPolygon, @rotation.Rotation3D, Double) -> Array[SphericalPolygon]
+
+pub fn is_ring_ccw_spherical(Array[@types.Coord2D]) -> Bool
+
+pub fn normalize_spherical_polygon(SphericalPolygon) -> SphericalPolygon
+
+pub fn reverse_ring(Array[@types.Coord2D]) -> Array[@types.Coord2D]
+
+pub fn spherical_ring_area_sr(Array[@types.Coord2D]) -> Double
+
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct SphericalPolygon {
+  outer : Array[@types.Coord2D]
+  holes : Array[Array[@types.Coord2D]]
+}
+pub fn SphericalPolygon::new(Array[@types.Coord2D], holes? : Array[Array[@types.Coord2D]]) -> Self
 
 // Type aliases
 

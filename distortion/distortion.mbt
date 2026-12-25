@@ -48,6 +48,8 @@ fn projection_meta(id : String) -> (String, String) {
     "eqearth" => ("Equal Earth", "equal-area")
     "wintri" => ("Winkel Tripel", "compromise")
     "natearth" => ("Natural Earth", "compromise")
+    "natearth2" => ("Natural Earth II", "compromise")
+    "spilhaus" => ("Spilhaus World Ocean", "conformal")
     "kav7" => ("Kavrayskiy VII", "compromise")
     "robin" => ("Robinson", "compromise")
     "goode" => ("Goode Homolosine", "interrupted")

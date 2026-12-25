@@ -30,6 +30,8 @@ pub(all) enum Projection {
   Hammer(HammerProj)
   Aitoff(AitoffProj)
   GoodeHomolosine(GoodeHomolosineProj)
+  NaturalEarth2(NaturalEarth2Proj)
+  Spilhaus(SpilhausProj)
 }
 
 ///|
@@ -72,6 +74,9 @@ pub fn Projection::from_params(
     "aitoff" => Projection::Aitoff(AitoffProj::from_params(params))
     "goode" =>
       Projection::GoodeHomolosine(GoodeHomolosineProj::from_params(params))
+    "natearth2" =>
+      Projection::NaturalEarth2(NaturalEarth2Proj::from_params(params))
+    "spilhaus" => Projection::Spilhaus(SpilhausProj::from_params(params))
     other => raise @types.ProjError::UnsupportedProjection(other)
   }
 }
@@ -119,6 +124,8 @@ pub fn Projection::forward(
     Projection::Hammer(p) => p.forward(lon_rad, lat_rad)
     Projection::Aitoff(p) => p.forward(lon_rad, lat_rad)
     Projection::GoodeHomolosine(p) => p.forward(lon_rad, lat_rad)
+    Projection::NaturalEarth2(p) => p.forward(lon_rad, lat_rad)
+    Projection::Spilhaus(p) => p.forward(lon_rad, lat_rad)
   }
 }
 
@@ -157,5 +164,7 @@ pub fn Projection::inverse(
     Projection::Hammer(p) => p.inverse(x, y)
     Projection::Aitoff(p) => p.inverse(x, y)
     Projection::GoodeHomolosine(p) => p.inverse(x, y)
+    Projection::NaturalEarth2(p) => p.inverse(x, y)
+    Projection::Spilhaus(p) => p.inverse(x, y)
   }
 }

@@ -28,6 +28,8 @@ pub fn mooncrs_transform_json(String, String, Double, Double) -> String
 
 pub fn morph_coords_flat(FixedArray[Double], FixedArray[Double], Double) -> FixedArray[Double]
 
+pub fn optimize_projection_json(String, FixedArray[Double], Double) -> String
+
 pub fn polygon_area_flat(FixedArray[Double]) -> FixedArray[Double]
 
 pub fn project_flat_carto(String, Double, Double, Double, Double, Double, FixedArray[Double]) -> FixedArray[Double]

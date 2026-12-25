@@ -644,8 +644,12 @@ pub fn CartoProjection::from_params(
     "aea" | "lcc" | "eqdc" | "poly" => true
     _ => false
   }
-  let use_3axis = params.gamma.abs() > 1.0e-9 ||
-    (!is_az && !is_conic && params.lat_0.abs() > 1.0e-9)
+  let is_self_rot = params.proj == "spilhaus"
+  let use_3axis = !is_self_rot &&
+    (
+      params.gamma.abs() > 1.0e-9 ||
+      (!is_az && !is_conic && params.lat_0.abs() > 1.0e-9)
+    )
   let (eff_params, rot) = if use_3axis {
     let r = @rotation.Rotation3D::from_center(
       params.lon_0,

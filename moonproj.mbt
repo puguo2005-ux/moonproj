@@ -105,6 +105,28 @@ pub fn rank_projections(
 }
 
 ///|
+/// Audit cartographic distortion strictly inside an arbitrary geographic study polygon
+/// using cos(phi) area-weighted Airy-Kavrayskiy numerical integration.
+pub fn audit_polygon(
+  p : @types.ProjParams,
+  polygon_ring : Array[@types.Coord2D],
+  step_deg~ : Double = 2.0,
+) -> @distortion.RegionAudit {
+  @distortion.audit_polygon_region(p, polygon_ring, step_deg~)
+}
+
+///|
+/// Auto-Cartographer: automatically optimize `(lon_0, lat_0, gamma)` or `(lon_0, lat_1, lat_2)`
+/// to minimize polygon-masked Airy-Kavrayskiy distortion over an arbitrary geographic region.
+pub fn optimize_projection(
+  proj_id : String,
+  polygon_ring : Array[@types.Coord2D],
+  step_deg~ : Double = 2.0,
+) -> @distortion.OptimizedProjection {
+  @distortion.optimize_projection_for_polygon(proj_id, polygon_ring, step_deg~)
+}
+
+///|
 /// Clip, adaptively resample, and project a closed geographic polygon ring.
 pub fn clip_and_project_polygon(
   p : @types.ProjParams,
@@ -182,21 +204,40 @@ pub fn geodesic_route(
 }
 
 ///|
-/// List all 27 built-in cartographic projection IDs.
+/// List all 29 built-in cartographic projection IDs.
 pub fn list_projections() -> Array[String] {
   [
-    "eqearth", "wintri", "natearth", "kav7", "robin", "goode", "hammer", "aitoff",
-    "moll", "eck4", "sinu", "vandg", "ortho", "laea", "aeqd", "stere", "gnom", "aea",
-    "lcc", "eqdc", "poly", "merc", "tmerc", "cea", "eqc", "cass", "longlat",
+    "eqearth", "wintri", "natearth", "natearth2", "spilhaus", "kav7", "robin", "goode",
+    "hammer", "aitoff", "moll", "eck4", "sinu", "vandg", "ortho", "laea", "aeqd",
+    "stere", "gnom", "aea", "lcc", "eqdc", "poly", "merc", "tmerc", "cea", "eqc",
+    "cass", "longlat",
   ]
 }
 
 ///|
-/// Re-export spherical polygon clipping for direct library users.
+/// Re-export spherical polygon clipping (including holed polygons & winding normalization).
 pub fn clip_polygon_circle(
   ring : Array[@types.Coord2D],
   rot : @rotation.Rotation3D,
   clip_angle_deg : Double,
 ) -> Array[Array[@types.Coord2D]] {
   @clip.clip_polygon_circle(ring, rot, clip_angle_deg)
+}
+
+///|
+/// Normalize winding order of a `SphericalPolygon` (CCW exterior, CW interior holes).
+pub fn normalize_spherical_polygon(
+  poly : @clip.SphericalPolygon,
+) -> @clip.SphericalPolygon {
+  @clip.normalize_spherical_polygon(poly)
+}
+
+///|
+/// Clip a holed `SphericalPolygon` against a spherical small-circle horizon (`clip_angle_deg`).
+pub fn clip_spherical_polygon_circle(
+  poly : @clip.SphericalPolygon,
+  rot : @rotation.Rotation3D,
+  clip_angle_deg : Double,
+) -> Array[@clip.SphericalPolygon] {
+  @clip.clip_spherical_polygon_circle(poly, rot, clip_angle_deg)
 }

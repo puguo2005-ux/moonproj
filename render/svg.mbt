@@ -311,6 +311,20 @@ fn generate_outline_polygons(
 ) -> Array[Array[@types.Coord2D]] raise @types.ProjError {
   let (_, base_proj) = split_rotation_and_base(params)
   let out : Array[Array[@types.Coord2D]] = []
+  if params.proj == "spilhaus" {
+    let half_s = params.datum.ellipsoid.a *
+      1.8540746773013719 *
+      2.0.sqrt() /
+      params.to_meter
+    out.push([
+      @types.Coord2D::new(-half_s, -half_s),
+      @types.Coord2D::new(half_s, -half_s),
+      @types.Coord2D::new(half_s, half_s),
+      @types.Coord2D::new(-half_s, half_s),
+      @types.Coord2D::new(-half_s, -half_s),
+    ])
+    return out
+  }
   if params.proj == "goode" {
     let lobes = @resample.generate_goode_lobe_outlines()
     for i = 0; i < lobes.length(); i = i + 1 {
@@ -606,7 +620,7 @@ pub fn render_svg_map(
       sb.write_string(xml_escape(fid))
       sb.write_string("\" data-name=\"")
       sb.write_string(xml_escape(fname))
-      sb.write_string("\" fill=\"")
+      sb.write_string("\" fill-rule=\"evenodd\" fill=\"")
       sb.write_string(fill)
       sb.write_string("\" stroke=\"")
       sb.write_string(stroke)
@@ -1050,7 +1064,7 @@ pub fn render_svg_map(
       sb.write_string(fmt1(lx))
       sb.write_string("\" y=\"")
       sb.write_string(fmt1(ly - 6.0))
-      sb.write_string("\" fill=\"")
+      sb.write_string("\" fill-rule=\"evenodd\" fill=\"")
       sb.write_string(pal.text_main)
       sb.write_string(
         "\" font-family=\"system-ui,-apple-system,sans-serif\" font-size=\"10.5\" font-weight=\"600\">",

@@ -151,7 +151,7 @@ document.querySelectorAll(".copy-btn").forEach((btn) => {
 const statusEl = $("engineStatus");
 try {
   const probe = parseRes(moonproj.project_point_json("wintri", 105, 0, 0, NaN, NaN, 116.3974, 39.9093));
-  statusEl.textContent = probe.ok ? "MoonBit · 27 Proj · 51 Tests ✓" : "Engine Error";
+  statusEl.textContent = probe.ok ? "MoonBit · 29 Proj · 59 Tests ✓" : "Engine Error";
 } catch (err) {
   statusEl.textContent = "Load Failed";
   console.error(err);
@@ -1065,6 +1065,15 @@ function renderMapOnCanvas(canvas, item, isPrimary) {
     ctx.strokeStyle = th.oceanStroke;
     ctx.lineWidth = 1.4;
     ctx.stroke();
+  } else if (item.globalFrame === "square") {
+    const halfS = 6378137.0 * 1.8540746773013719 * Math.SQRT2;
+    const [x0, y0] = toScreen(-halfS, halfS);
+    const [x1, y1] = toScreen(halfS, -halfS);
+    ctx.fillStyle = og;
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.strokeStyle = th.oceanStroke;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
   } else if (item.globalFrame === "goode") {
     const lobes = buildGoodeOutlines(args.lon0);
     const lProj = projectPolysFlat(args, lobes);
@@ -1377,6 +1386,10 @@ $("viewOblique").addEventListener("click", () => {
 });
 $("viewGoode").addEventListener("click", () => {
   studioState.projId = "goode"; studioState.lon0 = 0; studioState.lat0 = 0; studioState.gamma = 0; studioState.zoom = 1.0; studioState.panX = 0; studioState.panY = 0;
+  scheduleStudioRender(true);
+});
+$("viewSpilhaus").addEventListener("click", () => {
+  studioState.projId = "spilhaus"; studioState.lon0 = 0; studioState.lat0 = 0; studioState.gamma = 0; studioState.zoom = 1.0; studioState.panX = 0; studioState.panY = 0;
   scheduleStudioRender(true);
 });
 
@@ -1769,6 +1782,66 @@ mapCanvas.addEventListener("wheel", (e) => {
 
 // ==================== TAB 2: AIRY-KAVRAYSKIY DISTORTION AUDITOR ====================
 let lastAuditRows = [];
+let lastAutoOpt = null;
+
+const OPT_CORRIDORS = {
+  japan: {
+    label: "日本列岛 NE-SW",
+    step: 1.5,
+    ring: [129.5, 31.0, 132.5, 30.0, 146.0, 43.0, 143.0, 45.5, 129.5, 31.0],
+  },
+  italy: {
+    label: "意大利半岛 NW-SE",
+    step: 1.2,
+    ring: [7.0, 45.5, 12.0, 46.5, 18.5, 40.0, 15.5, 37.5, 7.0, 45.5],
+  },
+  chile: {
+    label: "智利狭长走廊 N-S",
+    step: 2.0,
+    ring: [-74.0, -54.0, -68.0, -54.0, -68.5, -18.0, -72.0, -18.0, -74.0, -54.0],
+  },
+  silkroad: {
+    label: "亚欧丝路斜向走廊",
+    step: 4.0,
+    ring: [118.0, 32.0, 120.0, 40.0, 5.0, 54.0, 2.0, 46.0, 118.0, 32.0],
+  },
+};
+
+function runAutoCartographerOpt() {
+  const key = $("optCorridorSelect").value;
+  const projId = $("optProjSelect").value;
+  const cor = OPT_CORRIDORS[key] || OPT_CORRIDORS.japan;
+  const t0 = performance.now();
+  const res = parseRes(moonproj.optimize_projection_json(projId, cor.ring, cor.step));
+  const dt = (performance.now() - t0).toFixed(1);
+  if (res.ok) {
+    lastAutoOpt = res;
+    const paramTxt = res.opt_lat_1 !== null
+      ? `lon_0=${res.opt_lon_0.toFixed(1)}° lat_1=${res.opt_lat_1.toFixed(1)}° lat_2=${res.opt_lat_2.toFixed(1)}°`
+      : `λ=${res.opt_lon_0.toFixed(1)}° φ=${res.opt_lat_0.toFixed(1)}° γ=${res.opt_gamma.toFixed(1)}°`;
+    $("optResultBox").querySelector("span").innerHTML =
+      `<strong>${cor.label} · ${res.proj_name}</strong> | AK-RMS <span style="color:var(--muted)">${res.baseline_ak_rms.toFixed(4)}</span> → <strong style="color:var(--emerald)">${res.optimal_ak_rms.toFixed(4)} (-${res.improvement_pct.toFixed(1)}%)</strong> | ${paramTxt} (${res.evaluations} 次迭代, ${dt} ms)`;
+    $("btnApplyOpt").style.display = "inline-block";
+  } else {
+    $("optResultBox").querySelector("span").textContent = `寻优失败: ${res.error}`;
+  }
+}
+
+$("btnRunAutoOpt").addEventListener("click", runAutoCartographerOpt);
+$("btnApplyOpt").addEventListener("click", () => {
+  if (!lastAutoOpt) return;
+  studioState.projId = lastAutoOpt.proj_id;
+  studioState.lon0 = lastAutoOpt.opt_lon_0;
+  studioState.lat0 = lastAutoOpt.opt_lat_0;
+  studioState.gamma = lastAutoOpt.opt_gamma;
+  if (lastAutoOpt.opt_lat_1 !== null) studioState.lat1 = lastAutoOpt.opt_lat_1;
+  if (lastAutoOpt.opt_lat_2 !== null) studioState.lat2 = lastAutoOpt.opt_lat_2;
+  studioState.zoom = 1.6;
+  studioState.panX = 0;
+  studioState.panY = 0;
+  switchTab("studio");
+  scheduleStudioRender(true);
+});
 
 function runDistortionAudit() {
   const lonMin = parseFloat($("auditLonMin").value);
@@ -1992,7 +2065,16 @@ function renderRoute(withAnim = false) {
       ctx.fillStyle = "#0c2240";
       ctx.beginPath(); ctx.arc(cx, cy, 6378137 * scale, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = th.oceanStroke; ctx.lineWidth = 1.2; ctx.stroke();
-    } else if (item.globalFrame === "goode") {
+    } else if (item.globalFrame === "square") {
+    const halfS = 6378137.0 * 1.8540746773013719 * Math.SQRT2;
+    const [x0, y0] = toScreen(-halfS, halfS);
+    const [x1, y1] = toScreen(halfS, -halfS);
+    ctx.fillStyle = og;
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.strokeStyle = th.oceanStroke;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  } else if (item.globalFrame === "goode") {
       drawFlatPolys(ctx, projectPolysFlat(args, buildGoodeOutlines(args.lon0)), toScreen, th.oceanStroke, "#0c2240", 1.2, maxJumpPx);
     } else if (item.globalFrame === "outline") {
       drawFlatPolys(ctx, projectPolysFlat(args, buildOceanOutline(args.lon0, 89.2)), toScreen, th.oceanStroke, "#0c2240", 1.2, maxJumpPx);

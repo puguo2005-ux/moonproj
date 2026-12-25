@@ -190,4 +190,74 @@ fn main {
     route.saved_km.round().to_string() +
     " km)",
   )
+
+  // 5. Auto-Cartographer Polygon-Masked Oblique Optimizer + Spilhaus Ocean + Holed Spherical Clipping
+  println(
+    "\n[5] Auto-Cartographer Oblique Optimizer, Spilhaus World Ocean & Holed Spherical Clipping",
+  )
+  let japan_corridor = [
+    @types.Coord2D::new(129.5, 31.0),
+    @types.Coord2D::new(132.5, 30.0),
+    @types.Coord2D::new(146.0, 43.0),
+    @types.Coord2D::new(143.0, 45.5),
+    @types.Coord2D::new(129.5, 31.0),
+  ]
+  let opt = @moonproj.optimize_projection("merc", japan_corridor, step_deg=1.5)
+  println(
+    "  • Auto-Cartographer (Mercator on Japan NE-SW arc): AK-RMS " +
+    ((opt.baseline_ak_rms * 10000.0).round() / 10000.0).to_string() +
+    " -> " +
+    ((opt.optimal_ak_rms * 10000.0).round() / 10000.0).to_string() +
+    " (-" +
+    ((opt.improvement_pct * 10.0).round() / 10.0).to_string() +
+    "%, optimal roll gamma=" +
+    ((opt.optimal_params.gamma * 10.0).round() / 10.0).to_string() +
+    "°)",
+  )
+  try {
+    let sp = @moonproj.projection(@moonproj.params("spilhaus"))
+    let ant = sp.forward_deg(0.0, -89.0)
+    let pac = sp.forward_deg(-160.0, 0.0)
+    println(
+      "  • Spilhaus World Ocean (conformal): Antarctica=(" +
+      ant.x.round().to_string() +
+      ", " +
+      ant.y.round().to_string() +
+      ") | Pacific=(" +
+      pac.x.round().to_string() +
+      ", " +
+      pac.y.round().to_string() +
+      ")",
+    )
+  } catch {
+    e => println("  ! spilhaus error: \{e}")
+  }
+  let sa_with_lesotho = @clip.SphericalPolygon::new(
+    [
+      @types.Coord2D::new(17.0, -34.0),
+      @types.Coord2D::new(32.5, -34.0),
+      @types.Coord2D::new(32.5, -22.0),
+      @types.Coord2D::new(17.0, -22.0),
+      @types.Coord2D::new(17.0, -34.0),
+    ],
+    holes=[
+      [
+        @types.Coord2D::new(27.0, -30.5),
+        @types.Coord2D::new(27.0, -28.6),
+        @types.Coord2D::new(29.4, -28.6),
+        @types.Coord2D::new(29.4, -30.5),
+        @types.Coord2D::new(27.0, -30.5),
+      ],
+    ],
+  )
+  let rot_za = @moonproj.rotation_from_center(25.0, center_lat=-29.0)
+  let clipped_za = @moonproj.clip_spherical_polygon_circle(
+    sa_with_lesotho, rot_za, 89.0,
+  )
+  println(
+    "  • Holed Spherical Clipping (South Africa w/ Lesotho hole): outer pieces=" +
+    clipped_za.length().to_string() +
+    ", preserved holes=" +
+    clipped_za[0].holes.length().to_string(),
+  )
 }

@@ -436,6 +436,61 @@ pub fn rank_projections_json(
 }
 
 ///|
+/// Auto-Cartographer Polygon-Masked Oblique/Conic Parameter Optimizer exported to JS/Wasm-GC:
+/// Takes a study polygon ring `ring_flat = [lon0, lat0, lon1, lat1, ...]`, finds optimal
+/// `(lon_0, lat_0, gamma)` (or `(lon_0, lat_1, lat_2)` for conics) minimizing polygon-masked
+/// Airy-Kavrayskiy distortion, and returns baseline vs optimal metrics JSON.
+#export_name("optimize_projection_json")
+pub fn optimize_projection_json(
+  proj_id : String,
+  ring_flat : FixedArray[Double],
+  step_deg : Double,
+) -> String {
+  let ring : Array[@types.Coord2D] = []
+  let mut i = 0
+  while i + 1 < ring_flat.length() {
+    ring.push(@types.Coord2D::new(ring_flat[i], ring_flat[i + 1]))
+    i = i + 2
+  }
+  if ring.length() < 3 {
+    return err_json("study polygon requires at least 3 vertices")
+  }
+  let step = if step_deg < 0.8 { 0.8 } else { step_deg }
+  let res = @distortion.optimize_projection_for_polygon(
+    proj_id,
+    ring,
+    step_deg=step,
+  )
+  let m : Map[String, Json] = Map([])
+  m["proj_id"] = Json::string(res.proj_id)
+  m["proj_name"] = Json::string(res.proj_name)
+  m["base_lon_0"] = Json::number(res.baseline_params.lon_0)
+  m["base_lat_0"] = Json::number(res.baseline_params.lat_0)
+  m["base_gamma"] = Json::number(res.baseline_params.gamma)
+  m["opt_lon_0"] = Json::number(res.optimal_params.lon_0)
+  m["opt_lat_0"] = Json::number(res.optimal_params.lat_0)
+  m["opt_gamma"] = Json::number(res.optimal_params.gamma)
+  m["opt_lat_1"] = match res.optimal_params.lat_1 {
+    Some(v) => Json::number(v)
+    None => Json::null()
+  }
+  m["opt_lat_2"] = match res.optimal_params.lat_2 {
+    Some(v) => Json::number(v)
+    None => Json::null()
+  }
+  m["baseline_ak_rms"] = Json::number(res.baseline_ak_rms)
+  m["optimal_ak_rms"] = Json::number(res.optimal_ak_rms)
+  m["improvement_pct"] = Json::number(res.improvement_pct)
+  m["baseline_max_angle"] = Json::number(res.baseline_max_angle)
+  m["optimal_max_angle"] = Json::number(res.optimal_max_angle)
+  m["baseline_max_area"] = Json::number(res.baseline_max_area)
+  m["optimal_max_area"] = Json::number(res.optimal_max_area)
+  m["sample_count"] = Json::number(res.sample_count.to_double())
+  m["evaluations"] = Json::number(res.evaluations.to_double())
+  ok_json(m)
+}
+
+///|
 /// Headless Pure-MoonBit SVG Vector Map Compiler exported to JS/Wasm:
 /// Accepts a JSON array of features `[{"id":"CHN","name":"China","rings":[[[lon,lat],...]]}]`
 /// and returns a standalone publication-grade `<svg>` string compiled 100% inside MoonBit.

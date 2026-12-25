@@ -1,5 +1,6 @@
 import {
   "puguo2005-ux/moonproj/types",
+  "puguo2005-ux/moonproj/clip",
   "puguo2005-ux/moonproj/render",
   "puguo2005-ux/moonproj",
 }

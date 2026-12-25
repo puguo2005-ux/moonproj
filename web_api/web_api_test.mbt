@@ -132,4 +132,11 @@ test "classify_choropleth_json and compile_choropleth_svg_json work end-to-end" 
   assert_true(svg_res.contains("id=\\\"scale-bar\\\""))
   assert_true(svg_res.contains("id=\\\"compass\\\""))
   assert_true(svg_res.contains("id=\\\"neatline\\\""))
+
+  let japan_ring : FixedArray[Double] = [
+    129.5, 31.0, 132.5, 30.0, 146.0, 43.0, 143.0, 45.5, 129.5, 31.0,
+  ]
+  let opt_str = @web_api.optimize_projection_json("merc", japan_ring, 1.5)
+  assert_true(opt_str.contains("\"ok\":true"))
+  assert_true(opt_str.contains("\"improvement_pct\":"))
 }

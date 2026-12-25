@@ -1,7 +1,7 @@
 ///|
-test "top-level facade projects all 27 projections and runs Airy-Kavrayskiy ranking" {
+test "top-level facade projects all 29 projections and runs Airy-Kavrayskiy ranking" {
   let ids = @moonproj.list_projections()
-  assert_eq(ids.length(), 27)
+  assert_eq(ids.length(), 29)
   for i = 0; i < ids.length(); i = i + 1 {
     let p = @moonproj.params(
       ids[i],

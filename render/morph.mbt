@@ -38,6 +38,12 @@ pub fn strip_bounds_for_proj(proj_id : String) -> (Double, Double, Double) {
 pub fn split_rotation_and_base(
   params : @types.ProjParams,
 ) -> (@rotation.Rotation3D, @projections.Projection) raise @types.ProjError {
+  if params.proj == "spilhaus" {
+    return (
+      @rotation.Rotation3D::identity(),
+      @projections.Projection::from_params(params),
+    )
+  }
   // For conic projections, preserve native lat_0/lat_1/lat_2 and rotate only longitude (+ optional roll)
   let is_conic = match params.proj {
     "lcc" | "aea" | "eqdc" | "poly" => true
@@ -120,6 +126,28 @@ pub fn clip_and_project_polygon(
   max_depth~ : Int32 = 5,
 ) -> Array[Array[@types.Coord2D]] raise @types.ProjError {
   let (rot, base_proj) = split_rotation_and_base(params)
+  if params.proj == "spilhaus" {
+    // Spilhaus wraps conformally onto a square; skip rings that jump across the outer perimeter seam
+    let max_jump = params.datum.ellipsoid.a * 1.4 / params.to_meter
+    let pts : Array[@types.Coord2D] = []
+    let mut jumped = false
+    for i = 0; i < ring.length(); i = i + 1 {
+      match project_rotated_deg(base_proj, ring[i].x, ring[i].y) {
+        Some(p) => {
+          if pts.length() > 0 {
+            let prev = pts[pts.length() - 1]
+            if @math.hypot(p.x - prev.x, p.y - prev.y) > max_jump {
+              jumped = true
+              break
+            }
+          }
+          pts.push(p)
+        }
+        None => ()
+      }
+    }
+    return if !jumped && pts.length() >= 3 { [pts] } else { [] }
+  }
   let clipped_rings : Array[Array[@types.Coord2D]] = if params.proj == "goode" {
     let acc : Array[Array[@types.Coord2D]] = []
     for i = 0; i < goode_lobes.length(); i = i + 1 {
@@ -172,6 +200,38 @@ pub fn clip_and_project_polyline(
   max_depth~ : Int32 = 4,
 ) -> Array[Array[@types.Coord2D]] raise @types.ProjError {
   let (rot, base_proj) = split_rotation_and_base(params)
+  if params.proj == "spilhaus" {
+    let max_jump = params.datum.ellipsoid.a * 1.2 / params.to_meter
+    let segs : Array[Array[@types.Coord2D]] = []
+    let mut cur : Array[@types.Coord2D] = []
+    for i = 0; i < line.length(); i = i + 1 {
+      match project_rotated_deg(base_proj, line[i].x, line[i].y) {
+        Some(p) => {
+          if cur.length() > 0 {
+            let prev = cur[cur.length() - 1]
+            if @math.hypot(p.x - prev.x, p.y - prev.y) > max_jump {
+              if cur.length() >= 2 {
+                segs.push(cur)
+              }
+              cur = [p]
+              continue
+            }
+          }
+          cur.push(p)
+        }
+        None => {
+          if cur.length() >= 2 {
+            segs.push(cur)
+          }
+          cur = []
+        }
+      }
+    }
+    if cur.length() >= 2 {
+      segs.push(cur)
+    }
+    return segs
+  }
   let clipped_segs : Array[Array[@types.Coord2D]] = if params.proj == "goode" {
     let base_segs = @clip.clip_polyline_antimeridian(
       line,

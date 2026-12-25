@@ -12,13 +12,13 @@
       <div class="brand-logo">MP</div>
       <div>
         <div class="brand-title">moonproj Studio</div>
-        <div class="brand-sub">纯 MoonBit 地图制图 · 27 投影 · SVG</div>
+        <div class="brand-sub">纯 MoonBit 地图制图 · 29 投影 · SVG</div>
       </div>
     </div>
 
     <nav class="nav-tabs" role="tablist">
       <button class="tab-btn active" data-tab="globe">🌍 3D 地球仪</button>
-      <button class="tab-btn" data-tab="studio">🗺️ 27 投影实验室</button>
+      <button class="tab-btn" data-tab="studio">🗺️ 29 投影实验室</button>
       <button class="tab-btn" data-tab="audit">📊 畸变审计选型</button>
       <button class="tab-btn" data-tab="ecosystem">✈️ 航线 &amp; 生态协同</button>
       <button class="tab-btn" data-tab="bench">⚡ Wasm vs JS 跑分</button>
@@ -89,7 +89,7 @@
           <div class="section-label">1. 投影与 3 轴球面旋转</div>
 
           <div class="field">
-            <label for="projSelect"><span>地图投影（27 种 · 含 6 瓣中断与折中族）</span></label>
+            <label for="projSelect"><span>地图投影（29 种 · 含 Spilhaus 海洋与 6 瓣中断）</span></label>
             <select id="projSelect"></select>
           </div>
 
@@ -143,6 +143,7 @@
             <button class="btn-xs" id="viewWorld">全球 0°</button>
             <button class="btn-xs" id="viewOblique" style="color:#a78bfa;border-color:rgba(167,139,250,0.4);">🌀 斜轴 25°</button>
             <button class="btn-xs" id="viewGoode" style="color:#f472b6;border-color:rgba(244,114,182,0.4);">🍊 六瓣 Goode</button>
+            <button class="btn-xs" id="viewSpilhaus" style="color:#38bdf8;border-color:rgba(56,189,248,0.45);">🌊 海洋 Spilhaus</button>
             <button class="btn-xs" id="btnAutoSpin" style="color:var(--cyan);border-color:rgba(56,189,248,0.4);">▶ 旋转</button>
           </div>
 
@@ -389,6 +390,32 @@
             <canvas id="auditScatterCanvas"></canvas>
             <div class="canvas-hud">
               <span class="hud-chip">面积误差 vs 角变形 Pareto 散点图（越靠近左下角畸变越小）</span>
+            </div>
+          </div>
+
+          <div class="details-box" style="margin-top:10px;padding:10px 12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+              <strong style="font-size:12.5px;color:var(--cyan);">🧭 Auto-Cartographer 多边形掩膜斜轴自动寻优</strong>
+              <span class="mono muted" style="font-size:11px;">PCA 主轴 + 坐标模式搜索</span>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-bottom:6px;">
+              <select id="optCorridorSelect" title="倾斜研究区多边形">
+                <option value="japan" selected>🇯🇵 日本列岛 NE-SW 斜带</option>
+                <option value="italy">🇮🇹 意大利半岛 NW-SE 斜带</option>
+                <option value="chile">🇨🇱 智利狭长走廊 N-S</option>
+                <option value="silkroad">🌏 亚欧丝路斜向走廊</option>
+              </select>
+              <select id="optProjSelect" title="待寻优投影">
+                <option value="merc" selected>Mercator (斜轴等角)</option>
+                <option value="eqearth">Equal Earth (斜轴等面积)</option>
+                <option value="wintri">Winkel Tripel (斜轴折中)</option>
+                <option value="aea">Albers Conic (最优标准纬线)</option>
+              </select>
+              <button class="btn btn-primary" id="btnRunAutoOpt" style="padding:5px 10px;font-size:12px;white-space:nowrap;">🚀 寻优</button>
+            </div>
+            <div id="optResultBox" class="note-box mono" style="font-size:11px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span>点击「🚀 寻优」自动计算最优 (lon_0, lat_0, γ) 以极小化多边形内 Airy-Kavrayskiy 畸变</span>
+              <button class="btn-xs" id="btnApplyOpt" style="display:none;color:var(--emerald);border-color:rgba(52,211,153,0.5);">✓ 应用至实验室</button>
             </div>
           </div>
         </div>

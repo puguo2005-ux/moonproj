@@ -7,11 +7,15 @@ import {
 }
 
 // Values
+pub fn audit_polygon_region(@types.ProjParams, Array[@types.Coord2D], step_deg? : Double) -> RegionAudit
+
 pub fn audit_region(@types.ProjParams, Double, Double, Double, Double, step_deg? : Double) -> RegionAudit
 
 pub fn compute_factors(@types.ProjParams, Double, Double) -> DistortionFactors raise @types.ProjError
 
 pub fn optimal_params_for_region(String, Double, Double, Double, Double) -> @types.ProjParams
+
+pub fn optimize_projection_for_polygon(String, Array[@types.Coord2D], step_deg? : Double) -> OptimizedProjection
 
 pub fn rank_projections_for_region(Double, Double, Double, Double, step_deg? : Double, priority? : String) -> Array[RegionAudit]
 
@@ -30,6 +34,23 @@ pub(all) struct DistortionFactors {
   max_angular_distortion_deg : Double
   meridian_convergence_deg : Double
   ellipse_angle_rad : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OptimizedProjection {
+  proj_id : String
+  proj_name : String
+  baseline_params : @types.ProjParams
+  optimal_params : @types.ProjParams
+  baseline_ak_rms : Double
+  optimal_ak_rms : Double
+  improvement_pct : Double
+  baseline_max_angle : Double
+  optimal_max_angle : Double
+  baseline_max_area : Double
+  optimal_max_area : Double
+  sample_count : Int32
+  evaluations : Int32
 }
 
 #derive(Eq, @debug.Debug)

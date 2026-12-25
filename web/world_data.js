@@ -111,6 +111,34 @@ export const PROJECTION_CATALOG = [
 
   // Global Thematic, Compromise & Interrupted (MoonBit Cartographic Core)
   {
+    id: "spilhaus",
+    group: "全球专题与折中 / 中断投影",
+    name: "Spilhaus World Ocean (全球五大洋连贯等角投影 · 1942)",
+    hasLat0: true,
+    hasGamma: true,
+    paramMode: "thematic",
+    globalFrame: "square",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `@moonproj.params("spilhaus", lon_0=${o.lon0}, lat_0=${o.lat0}, gamma=${o.gamma})`;
+    },
+    note: "经典海洋学连贯投影（Adams Square II 复数 Carlson 椭圆积分 + Spilhaus 1942 南大洋斜轴极点），严格等角（ω = 0°），将太平洋、大西洋、印度洋、南大洋与北冰洋连成完整一片海域。",
+  },
+  {
+    id: "natearth2",
+    group: "全球专题与折中 / 中断投影",
+    name: "Natural Earth II (圆角极地折中世界投影 · 2015)",
+    hasLat0: true,
+    hasGamma: true,
+    paramMode: "thematic",
+    globalFrame: "outline",
+    build: (a, b) => {
+      const o = normBuildOpts(a, b);
+      return `@moonproj.params("natearth2", lon_0=${o.lon0}, lat_0=${o.lat0}, gamma=${o.gamma})`;
+    },
+    note: "Šavrič & Patterson (2015) 升级版 Natural Earth 投影，极点轮廓更圆润优雅，兼具低面积/角度畸变与三轴斜轴旋转。",
+  },
+  {
     id: "wintri",
     group: "全球专题与折中 / 中断投影",
     name: "Winkel Tripel (国家地理官方世界投影 · 3轴旋转)",
@@ -1066,6 +1094,13 @@ function clipMetasForProjection(metas, projId, lon0, lat0, conicSign = 1, gamma 
 function clipMetasWithOwners(metas, projId, lon0, lat0, conicSign = 1, gamma = 0) {
   const polys = [];
   const owners = [];
+  if (projId === "spilhaus") {
+    for (const meta of metas) {
+      polys.push(meta.pts);
+      owners.push(meta.ownerIdx ?? -1);
+    }
+    return { polys, owners };
+  }
   if (projId === "goode") {
     for (const meta of metas) {
       const pieces = clipRingGoodeLobes(meta, lon0);
@@ -1180,6 +1215,12 @@ export function getAnalyticalBounds(item, spec, lon0, conicSign, projectFlatFn) 
       return [-1.68e7, -1.04e7, 1.68e7, 1.04e7];
     case "natearth":
       return [-1.78e7, -9.4e6, 1.78e7, 9.4e6];
+    case "natearth2":
+      return [-1.74e7, -9.8e6, 1.74e7, 9.8e6];
+    case "spilhaus": {
+      const s = R * 1.8540746773013719 * Math.SQRT2 * 1.03;
+      return [-s, -s, s, s];
+    }
     case "goode":
       return [-2.05e7, -9.2e6, 2.05e7, 9.2e6];
     case "kav7":

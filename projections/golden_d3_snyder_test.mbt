@@ -281,3 +281,46 @@ test "golden vs USGS Snyder Professional Paper 1395 published numerical tables" 
     "d3_geo:gnom",
   )
 }
+
+///|
+test "golden vs d3-geo-projection@4.0.1: Natural Earth II (natearth2)" {
+  let p = @projections.CartoProjection::from_params(
+    @types.ProjParams::new("natearth2"),
+  )
+  // Oracle: d3-geo-projection@4.0.1::geoNaturalEarth2().scale(6378137).translate([0,0])
+  assert_xy_near(
+    p.forward_deg(116.3974, 39.9093),
+    10152085.381386152,
+    4490848.585026047,
+    1.0e-5,
+    "natearth2:Beijing",
+  )
+  assert_xy_near(
+    p.forward_deg(-73.9857, 40.7484),
+    -6430169.835296337,
+    4584551.278952508,
+    1.0e-5,
+    "natearth2:NewYork",
+  )
+  assert_xy_near(
+    p.forward_deg(2.3522, 48.8566),
+    196334.3558057653,
+    5481232.805134574,
+    1.0e-5,
+    "natearth2:Paris",
+  )
+  assert_xy_near(
+    p.forward_deg(151.2093, -33.8688),
+    13491155.05006875,
+    -3813735.380881277,
+    1.0e-5,
+    "natearth2:Sydney",
+  )
+  assert_xy_near(
+    p.forward_deg(-51.7216, 64.1814),
+    -3792567.676508446,
+    7081836.974198576,
+    1.0e-5,
+    "natearth2:Nuuk",
+  )
+}
