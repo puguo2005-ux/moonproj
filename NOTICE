@@ -40,3 +40,14 @@ Algorithmic References & Public-Domain Cartographic Assets
    - License: Public Domain / CC0
    - Scope: Used exclusively as simplified demonstration basemap geometry in the
      interactive browser Playground (`web/`).
+
+4. ColorBrewer Cartographic Color Ramps (render/choropleth.mbt)
+   - Source: Cynthia A. Brewer, Mark Harrower, and The Pennsylvania State University (https://colorbrewer2.org/)
+   - License: Apache-2.0 (ColorBrewer specifications)
+   - Scope: Built-in sequential and diverging cartographic palettes (`YlGnBu`, `OrRd`,
+     `PuBuGn`, `Blues`, `RdYlBu`) used strictly for thematic choropleth rendering.
+
+5. Viridis Perceptually Uniform Color Ramp (render/choropleth.mbt)
+   - Source: Stéfan van der Walt & Nathaniel Smith (matplotlib colormaps)
+   - License: CC0 1.0 Universal (Public Domain Dedication)
+   - Scope: Built-in sequential cartographic palette (`Viridis`).

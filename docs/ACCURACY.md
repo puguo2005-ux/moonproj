@@ -61,6 +61,7 @@
 | 3 轴球面旋转 `Rotation3D(105°, 35°, 20°)` | `d3-geo@3.1.2::geoRotation([-105, -35, 20])` + `geoWinkel3` | `< 1.0 × 10⁻⁹°` / `< 10⁻⁵ m` | 三轴偏航/俯仰/滚转符号与数值完全对齐 |
 | Snyder USGS 1395 & `d3-geo@3.1.2` 球面方位/伪圆柱算例 | USGS 1395 p.311 / p.332 / p.365 & `d3-geo@3.1.2` (`ortho` / `laea` / `aeqd` / `gnom` / `sinu`) | `< 1.0 × 10⁻¹²`（`sinu` `< 10⁻⁷`） | 与教材解析解及 `d3-geo@3.1.2` 达 1 ULP~10⁻¹² 级一致 |
 | 真实复杂国界拓扑回归（Natural Earth 1:50m） | 斐济 `FJI`（跨 ±180°）、南极 `ATA`（极冠）、格陵兰 `GRL`（跨 Goode -40° 切口） | 零跨图拉丝、零 `NaN/Inf` | **曾实际捕获并修复 Goode -40° 切口边界顶点归瓣跳变 Bug（`1e-5°` 内缩修复）** |
+| Fisher-Jenks 自然断点动态规划 & 出版级 SVG 要素 | Python 穷举全局最优断点 + GVF 精确基线（[render/choropleth_test.mbt](../render/choropleth_test.mbt)） | GVF 误差 `< 1.0 × 10⁻¹²` | 覆盖 `10¹²` 大偏移数值稳定性、负值/NaN 过滤、动态比例尺、`γ` 收敛角指北针、图廓刻度与 XML 转义 |
 
 ---
 

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>moonproj — Pure MoonBit Cartography, 3-Axis Projection &amp; SVG Studio</title>
-  <link rel="stylesheet" href="./styles.css?v=20261224v5" />
+  <link rel="stylesheet" href="./styles.css?v=20261225v6" />
 </head>
 <body class="viewport-locked">
   <header class="topbar">
@@ -184,15 +184,72 @@
             </label>
           </div>
 
-          <div class="section-label">3. 探测城市</div>
+          <div class="section-label">3. 专题分级填色 &amp; 出版级 SVG</div>
+          <div class="field" style="margin-bottom:6px;">
+            <select id="choroSource">
+              <option value="none">关闭（基础底图）</option>
+              <option value="area">内置：225 国椭球面积 (km²)</option>
+              <option value="thermal">内置：纬度气候生态梯度 (演示)</option>
+              <option value="csv">📂 导入 / 粘贴自定义 CSV</option>
+            </select>
+          </div>
+          <div id="choroControls" style="display:none;margin-bottom:8px;">
+            <div style="display:grid;grid-template-columns:1fr 64px;gap:6px;margin-bottom:6px;">
+              <select id="choroMethod" title="纯 MoonBit 分级算法">
+                <option value="jenks" selected>Fisher-Jenks 自然断点</option>
+                <option value="quantile">Quantile 分位数</option>
+                <option value="equal">Equal 等距分级</option>
+              </select>
+              <select id="choroClasses" title="分级数量">
+                <option value="3">3 级</option>
+                <option value="4">4 级</option>
+                <option value="5" selected>5 级</option>
+                <option value="6">6 级</option>
+                <option value="7">7 级</option>
+              </select>
+            </div>
+            <div class="field" style="margin-bottom:6px;">
+              <select id="choroRamp" title="ColorBrewer / Viridis 色盲友好色带">
+                <option value="ylgnbu" selected>ColorBrewer YlGnBu（黄绿蓝）</option>
+                <option value="viridis">Viridis（感知均匀）</option>
+                <option value="orrd">ColorBrewer OrRd（橙红）</option>
+                <option value="pubugn">ColorBrewer PuBuGn（紫蓝绿）</option>
+                <option value="rdylbu">ColorBrewer RdYlBu（红黄蓝发散）</option>
+                <option value="blues">ColorBrewer Blues（深浅蓝）</option>
+              </select>
+            </div>
+            <div id="choroCsvBox" style="display:none;margin-bottom:6px;">
+              <div class="csv-dropzone" id="csvDropzone">
+                <span>拖入 .csv 文件或点击选择</span>
+                <input type="file" id="csvFileInput" accept=".csv,.txt" style="display:none;" />
+              </div>
+              <textarea id="csvTextInput" rows="3" placeholder="ISO3或国名,数值（例：CHN,14.2）" style="width:100%;font-size:11px;font-family:var(--mono);margin-top:5px;"></textarea>
+              <div class="btn-row" style="margin-top:4px;">
+                <button class="btn-xs" id="btnLoadSampleCsv" style="flex:1;">📄 载入示例 CSV</button>
+                <button class="btn-xs btn-primary" id="btnApplyCsv" style="flex:1;">▶ 应用分级</button>
+              </div>
+            </div>
+            <div class="note-box mono" id="choroStatus" style="font-size:10.5px;padding:5px 8px;margin-top:2px;">MoonBit Jenks 就绪</div>
+          </div>
+
+          <div class="toggle-list" style="margin-bottom:8px;">
+            <label class="toggle-item"><input type="checkbox" id="chkSvgScaleBar" checked /> 比例尺(SVG)</label>
+            <label class="toggle-item"><input type="checkbox" id="chkSvgCompass" checked /> γ指北针(SVG)</label>
+            <label class="toggle-item" style="grid-column: span 2;"><input type="checkbox" id="chkSvgNeatline" checked /> 图廓经纬刻度 (Neatline SVG)</label>
+          </div>
+
+          <div class="section-label">4. 探测城市</div>
           <div class="field" style="margin-bottom:4px;">
             <select id="probeCitySelect"></select>
           </div>
 
           <details class="details-box" open>
             <summary>
-              <span>强类型参数与投影说明</span>
-              <button class="btn-xs copy-btn" data-copy="activeProjStr" onclick="event.stopPropagation()">📋 复制</button>
+              <span>强类型参数与可复现代码</span>
+              <div style="display:flex;gap:4px;">
+                <button class="btn-xs" id="btnCopyMbtCode" onclick="event.stopPropagation()" title="复制当前视图的可运行 MoonBit 代码">🌙 复制代码</button>
+                <button class="btn-xs" id="btnShareView" onclick="event.stopPropagation()" title="复制带当前参数的分享链接">🔗 分享</button>
+              </div>
             </summary>
             <div class="code-out" id="activeProjStr" style="max-height:66px;margin-top:6px;"></div>
             <div class="note-box" id="projNote"></div>
@@ -548,6 +605,6 @@
     </section>
   </main>
 
-  <script type="module" src="./app.js?v=20261224v5"></script>
+  <script type="module" src="./app.js?v=20261225v6"></script>
 </body>
 </html>

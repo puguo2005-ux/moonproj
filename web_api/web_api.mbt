@@ -535,6 +535,208 @@ pub fn compile_svg_map_json(
 }
 
 ///|
+/// Pure-MoonBit Choropleth Classifier exported to JS/Wasm-GC:
+/// Takes a flat `FixedArray[Double]` of numeric values (`NaN` = missing), runs exact
+/// Fisher-Jenks DP / Quantile / Equal-Interval classification and ColorBrewer/Viridis ramp
+/// assignment inside MoonBit, and returns bounds, GVF, colors, counts, and per-item class indices.
+#export_name("classify_choropleth_json")
+pub fn classify_choropleth_json(
+  values_flat : FixedArray[Double],
+  num_classes : Int32,
+  method_name : String,
+  ramp_name : String,
+) -> String {
+  let arr = Array::from_iter(values_flat.iter())
+  let scheme = @render.parse_class_method(method_name)
+  let ramp = @render.parse_color_ramp(ramp_name)
+  let cb = @render.classify_values(arr, num_classes~, scheme~, ramp~)
+  let bounds_j : Array[Json] = []
+  for i = 0; i < cb.bounds.length(); i = i + 1 {
+    bounds_j.push(Json::number(cb.bounds[i]))
+  }
+  let colors_j : Array[Json] = []
+  for i = 0; i < cb.colors.length(); i = i + 1 {
+    colors_j.push(Json::string(cb.colors[i]))
+  }
+  let counts_j : Array[Json] = []
+  for i = 0; i < cb.counts.length(); i = i + 1 {
+    counts_j.push(Json::number(cb.counts[i].to_double()))
+  }
+  let indices_j : Array[Json] = []
+  for i = 0; i < arr.length(); i = i + 1 {
+    match cb.class_index(arr[i]) {
+      Some(idx) => indices_j.push(Json::number(idx.to_double()))
+      None => indices_j.push(Json::number(-1.0))
+    }
+  }
+  let m : Map[String, Json] = Map([])
+  m["method"] = Json::string(@render.class_method_label(cb.scheme))
+  m["ramp"] = Json::string(ramp_name)
+  m["num_classes"] = Json::number(cb.num_classes.to_double())
+  m["min"] = Json::number(cb.min_val)
+  m["max"] = Json::number(cb.max_val)
+  m["gvf"] = Json::number(cb.gvf)
+  m["bounds"] = Json::array(bounds_j)
+  m["colors"] = Json::array(colors_j)
+  m["counts"] = Json::array(counts_j)
+  m["class_indices"] = Json::array(indices_j)
+  ok_json(m)
+}
+
+///|
+/// Publication-Grade Pure-MoonBit Choropleth SVG Map Compiler:
+/// Compiles features + optional thematic value map (`{"CHN": 9411108, ...}`) with Fisher-Jenks
+/// / Quantile / Equal classification, stepped legend, dynamic ground scale bar, true-north
+/// meridian convergence compass (`gamma`), and graticule neatline ticks — zero DOM required.
+#export_name("compile_choropleth_svg_json")
+pub fn compile_choropleth_svg_json(
+  proj_id : String,
+  lon_0 : Double,
+  lat_0 : Double,
+  gamma : Double,
+  lat_1 : Double,
+  lat_2 : Double,
+  theme_name : String,
+  title : String,
+  show_graticule : Bool,
+  show_tissot : Bool,
+  show_scale_bar : Bool,
+  show_compass : Bool,
+  show_neatline : Bool,
+  compass_lon : Double,
+  compass_lat : Double,
+  highlight_id : String,
+  method_name : String,
+  ramp_name : String,
+  num_classes : Int32,
+  legend_title : String,
+  unit : String,
+  features_json : String,
+  values_json : String,
+) -> String {
+  try {
+    let parsed = @json.parse(features_json) catch {
+      e => return err_json("invalid features_json: " + e.to_string())
+    }
+    let feats : Array[@types.CartoFeature] = []
+    match parsed {
+      Json::Array(items) =>
+        for i = 0; i < items.length(); i = i + 1 {
+          match items[i] {
+            Json::Object(obj) => {
+              let fid = match obj.get("id") {
+                Some(Json::String(s)) => s
+                _ => "F" + i.to_string()
+              }
+              let fname = match obj.get("name") {
+                Some(Json::String(s)) => s
+                _ => fid
+              }
+              let rings : Array[Array[@types.Coord2D]] = []
+              match obj.get("rings") {
+                Some(Json::Array(r_arr)) =>
+                  for r = 0; r < r_arr.length(); r = r + 1 {
+                    match r_arr[r] {
+                      Json::Array(pts_arr) => {
+                        let ring : Array[@types.Coord2D] = []
+                        for k = 0; k < pts_arr.length(); k = k + 1 {
+                          match pts_arr[k] {
+                            Json::Array(pair) if pair.length() >= 2 =>
+                              match (pair[0], pair[1]) {
+                                (Json::Number(lo, ..), Json::Number(la, ..)) =>
+                                  ring.push(@types.Coord2D::new(lo, la))
+                                _ => ()
+                              }
+                            _ => ()
+                          }
+                        }
+                        if ring.length() >= 3 {
+                          rings.push(ring)
+                        }
+                      }
+                      _ => ()
+                    }
+                  }
+                _ => ()
+              }
+              if rings.length() > 0 {
+                feats.push(@types.CartoFeature::new(fid, fname, rings))
+              }
+            }
+            _ => ()
+          }
+        }
+      _ => return err_json("features_json must be a JSON array")
+    }
+    let val_map : Map[String, Double] = Map([])
+    if values_json.length() > 2 {
+      let vparsed = @json.parse(values_json) catch {
+        e => return err_json("invalid values_json: " + e.to_string())
+      }
+      match vparsed {
+        Json::Object(vobj) =>
+          vobj.each(fn(k, v) {
+            match v {
+              Json::Number(num, ..) => val_map[k] = num
+              _ => ()
+            }
+          })
+        _ => ()
+      }
+    }
+    let theme = match theme_name {
+      "atlas" => @render.SvgTheme::ClassicAtlas
+      "blueprint" => @render.SvgTheme::Blueprint
+      _ => @render.SvgTheme::DarkOcean
+    }
+    let p = build_params(proj_id, lon_0, lat_0, gamma, lat_1, lat_2)
+    let base_cfg = @render.SvgMapConfig::default(
+      width=1200.0,
+      height=680.0,
+      theme~,
+      title~,
+      show_graticule~,
+      show_tissot~,
+      show_scale_bar~,
+      show_compass~,
+      show_neatline~,
+      compass_lon~,
+      compass_lat~,
+      highlight_id~,
+      resample_tolerance_m=55000.0,
+    )
+    let m : Map[String, Json] = Map([])
+    if val_map.length() > 0 {
+      let spec = @render.ChoroplethSpec::new(
+        val_map,
+        num_classes~,
+        scheme=@render.parse_class_method(method_name),
+        ramp=@render.parse_color_ramp(ramp_name),
+        legend_title~,
+        unit~,
+      )
+      let (svg, cb) = @render.render_choropleth_svg(
+        p,
+        feats,
+        spec,
+        config=base_cfg,
+      )
+      m["svg"] = Json::string(svg)
+      m["bytes"] = Json::number(svg.length().to_double())
+      m["gvf"] = Json::number(cb.gvf)
+      m["num_classes"] = Json::number(cb.num_classes.to_double())
+    } else {
+      let svg = @render.render_svg_map(p, feats, config=base_cfg)
+      m["svg"] = Json::string(svg)
+      m["bytes"] = Json::number(svg.length().to_double())
+    }
+    ok_json(m)
+  } catch {
+    err => err_json("\{err}")
+  }
+}
+
+///|
 /// Ecosystem Interop 1 (`wuhaiting321/mooncrs`):
 /// Transform engineering CRS (`EPSG:xxxx`, WKT2, PROJ) with official accuracy & area-of-use report.
 #export_name("mooncrs_transform_json")

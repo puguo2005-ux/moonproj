@@ -89,3 +89,47 @@ test "batch_distortion_flat returns exact scale & omega pairs with zero JSON ove
   assert_true((out[2] - 1.0).abs() < 0.02)
   assert_true((out[4] - 1.0).abs() < 0.02)
 }
+
+///|
+test "classify_choropleth_json and compile_choropleth_svg_json work end-to-end" {
+  let nan = 0.0 / 0.0
+  let vals : FixedArray[Double] = [4.0, 5.0, nan, 14.0, 15.0, 95.0, 100.0]
+  let res = @web_api.classify_choropleth_json(vals, 3, "jenks", "ylgnbu")
+  assert_true(res.contains("\"ok\":true"))
+  assert_true(res.contains("\"method\":\"Fisher-Jenks\""))
+  assert_true(res.contains("\"gvf\":"))
+  assert_true(res.contains("-1")) // missing NaN maps to -1
+
+  let feat_json = "[{\"id\":\"CHN\",\"name\":\"China\",\"rings\":[[[75,20],[130,20],[130,50],[75,50],[75,20]]]},{\"id\":\"AUS\",\"name\":\"Australia\",\"rings\":[[[114,-38],[152,-38],[152,-12],[114,-12],[114,-38]]]}]"
+  let val_json = "{\"CHN\":9411,\"AUS\":7692}"
+  let svg_res = @web_api.compile_choropleth_svg_json(
+    "wintri",
+    105.0,
+    15.0,
+    20.0,
+    0.0 / 0.0,
+    0.0 / 0.0,
+    "atlas",
+    "Choropleth Test",
+    true,
+    false,
+    true,
+    true,
+    true,
+    116.4,
+    39.9,
+    "",
+    "jenks",
+    "viridis",
+    2,
+    "Area",
+    "k km²",
+    feat_json,
+    val_json,
+  )
+  assert_true(svg_res.contains("\"ok\":true"))
+  assert_true(svg_res.contains("id=\\\"choropleth-legend\\\""))
+  assert_true(svg_res.contains("id=\\\"scale-bar\\\""))
+  assert_true(svg_res.contains("id=\\\"compass\\\""))
+  assert_true(svg_res.contains("id=\\\"neatline\\\""))
+}

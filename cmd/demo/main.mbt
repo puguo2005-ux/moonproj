@@ -80,9 +80,9 @@ fn main {
     )
   }
 
-  // 3. Headless Pure-MoonBit SVG Vector Map Compiler
+  // 3. Headless Pure-MoonBit Choropleth & Publication SVG Vector Map Compiler
   println(
-    "\n[3] Headless Pure-MoonBit SVG Vector Map Compiler (Interrupted Goode 6-Lobe)",
+    "\n[3] Fisher-Jenks Choropleth & Publication-Grade SVG Compiler (Scale Bar + γ Compass + Neatline)",
   )
   let sample_land = [
     @types.CartoFeature::new("CHN", "China", [
@@ -94,19 +94,58 @@ fn main {
         @types.Coord2D::new(75.0, 20.0),
       ],
     ]),
+    @types.CartoFeature::new("BRA", "Brazil", [
+      [
+        @types.Coord2D::new(-70.0, -30.0),
+        @types.Coord2D::new(-38.0, -30.0),
+        @types.Coord2D::new(-38.0, 4.0),
+        @types.Coord2D::new(-70.0, 4.0),
+        @types.Coord2D::new(-70.0, -30.0),
+      ],
+    ]),
+    @types.CartoFeature::new("AUS", "Australia", [
+      [
+        @types.Coord2D::new(114.0, -38.0),
+        @types.Coord2D::new(152.0, -38.0),
+        @types.Coord2D::new(152.0, -12.0),
+        @types.Coord2D::new(114.0, -12.0),
+        @types.Coord2D::new(114.0, -38.0),
+      ],
+    ]),
   ]
+  let sample_vals : Map[String, Double] = Map([
+    ("CHN", 9411.0),
+    ("BRA", 8516.0),
+    ("AUS", 7692.0),
+  ])
   try {
-    let svg = @moonproj.render_svg_map(
+    let spec = @render.ChoroplethSpec::new(
+      sample_vals,
+      num_classes=3,
+      scheme=@render.ClassMethod::Jenks,
+      ramp=@render.ColorRamp::YlGnBu,
+      legend_title="Land Area",
+      unit="k km²",
+    )
+    let (svg, cb) = @moonproj.render_choropleth_svg(
       @moonproj.params("goode"),
       sample_land,
+      spec,
       config=@render.SvgMapConfig::default(
-        title="moonproj Interrupted Goode Homolosine",
+        title="moonproj Interrupted Goode Choropleth",
         show_tissot=true,
+        show_scale_bar=true,
+        show_compass=true,
+        show_neatline=true,
         highlight_id="CHN",
       ),
     )
     println(
-      "  • Compiled standalone SVG cleanly: " +
+      "  • Fisher-Jenks classes=" +
+      cb.num_classes.to_string() +
+      " | GVF=" +
+      ((cb.gvf * 1000.0).round() / 10.0).to_string() +
+      "% | Compiled SVG: " +
       svg.length().to_string() +
       " bytes (zero DOM/FFI)",
     )

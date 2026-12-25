@@ -25,6 +25,14 @@ pub(all) struct SvgMapConfig {
   show_tissot : Bool
   show_outline : Bool
   show_legend : Bool
+  show_scale_bar : Bool
+  show_compass : Bool
+  show_neatline : Bool
+  compass_lon : Double?
+  compass_lat : Double?
+  choropleth : ClassBreaks?
+  choropleth_title : String
+  choropleth_unit : String
   highlight_id : String
   resample_tolerance_m : Double
 }
@@ -41,6 +49,14 @@ pub fn SvgMapConfig::default(
   show_tissot~ : Bool = false,
   show_outline~ : Bool = true,
   show_legend~ : Bool = true,
+  show_scale_bar~ : Bool = true,
+  show_compass~ : Bool = true,
+  show_neatline~ : Bool = true,
+  compass_lon? : Double,
+  compass_lat? : Double,
+  choropleth? : ClassBreaks,
+  choropleth_title~ : String = "",
+  choropleth_unit~ : String = "",
   highlight_id~ : String = "",
   resample_tolerance_m~ : Double = 40000.0,
 ) -> SvgMapConfig {
@@ -55,6 +71,14 @@ pub fn SvgMapConfig::default(
     show_tissot,
     show_outline,
     show_legend,
+    show_scale_bar,
+    show_compass,
+    show_neatline,
+    compass_lon,
+    compass_lat,
+    choropleth,
+    choropleth_title,
+    choropleth_unit,
     highlight_id,
     resample_tolerance_m,
   }
@@ -127,6 +151,73 @@ fn theme_palette(theme : SvgTheme) -> Palette {
 fn fmt1(v : Double) -> String {
   let r = (v * 10.0).round() / 10.0
   r.to_string()
+}
+
+///|
+fn fmt_compact_num(v : Double) -> String {
+  let av = v.abs()
+  if av >= 1.0e9 {
+    let r = (v / 1.0e8).round() / 10.0
+    r.to_string() + "B"
+  } else if av >= 1.0e6 {
+    let r = (v / 1.0e5).round() / 10.0
+    r.to_string() + "M"
+  } else if av >= 1.0e4 {
+    let r = (v / 1.0e2).round() / 10.0
+    r.to_string() + "K"
+  } else if av >= 100.0 {
+    v.round().to_int().to_string()
+  } else if av >= 10.0 {
+    fmt1(v)
+  } else {
+    let r = (v * 100.0).round() / 100.0
+    r.to_string()
+  }
+}
+
+///|
+fn fmt_lon_label(lon : Double) -> String {
+  let w = @types.wrap_lon_deg(lon)
+  let r = w.round().to_int()
+  if r == 0 {
+    "0°"
+  } else if r == 180 || r == -180 {
+    "180°"
+  } else if r > 0 {
+    r.to_string() + "°E"
+  } else {
+    (-r).to_string() + "°W"
+  }
+}
+
+///|
+fn fmt_lat_label(lat : Double) -> String {
+  let r = lat.round().to_int()
+  if r == 0 {
+    "0°"
+  } else if r > 0 {
+    r.to_string() + "°N"
+  } else {
+    (-r).to_string() + "°S"
+  }
+}
+
+///|
+fn snap_nice_km(raw_km : Double) -> Double {
+  let steps = [
+    1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0, 1000.0, 2000.0,
+    2500.0, 5000.0, 10000.0,
+  ]
+  let mut best = steps[0]
+  let mut best_diff = (raw_km - steps[0]).abs()
+  for i = 1; i < steps.length(); i = i + 1 {
+    let d = (raw_km - steps[i]).abs()
+    if d < best_diff {
+      best_diff = d
+      best = steps[i]
+    }
+  }
+  best
 }
 
 ///|
@@ -381,15 +472,34 @@ pub fn render_svg_map(
   }
   let bw = (bounds[2] - bounds[0]).max(1.0)
   let bh = (bounds[3] - bounds[1]).max(1.0)
-  let top_margin = if config.title.length() > 0 { 52.0 } else { config.padding }
-  let bot_margin = if config.show_legend { 38.0 } else { config.padding }
-  let avail_w = (config.width - 2.0 * config.padding).max(100.0)
+  let has_choropleth = match config.choropleth {
+    Some(_) => true
+    None => false
+  }
+  let top_margin = if config.title.length() > 0 { 54.0 } else { config.padding }
+  let bot_margin = if has_choropleth {
+    78.0
+  } else if config.show_legend || config.show_scale_bar {
+    50.0
+  } else {
+    config.padding
+  }
+  let side_pad = if config.show_neatline {
+    config.padding.max(44.0)
+  } else {
+    config.padding
+  }
+  let avail_w = (config.width - 2.0 * side_pad).max(100.0)
   let avail_h = (config.height - top_margin - bot_margin).max(100.0)
   let scale = (avail_w / bw).min(avail_h / bh)
   let mid_x = 0.5 * (bounds[0] + bounds[2])
   let mid_y = 0.5 * (bounds[1] + bounds[3])
   let cx = 0.5 * config.width
   let cy = top_margin + 0.5 * avail_h
+  let frame_x = side_pad - 10.0
+  let frame_y = top_margin - 8.0
+  let frame_w = config.width - 2.0 * frame_x
+  let frame_h = avail_h + 16.0
 
   // 4. Emit standalone XML/SVG
   let sb = StringBuilder()
@@ -565,7 +675,326 @@ pub fn render_svg_map(
     sb.write_string("  </g>\n")
   }
 
-  // Title & Cartographic Legend
+  // Cartographic Neatline & Graticule Coordinate Ticks
+  if config.show_neatline {
+    sb.write_string("  <g id=\"neatline\">\n")
+    sb.write_string("    <rect x=\"")
+    sb.write_string(fmt1(frame_x))
+    sb.write_string("\" y=\"")
+    sb.write_string(fmt1(frame_y))
+    sb.write_string("\" width=\"")
+    sb.write_string(fmt1(frame_w))
+    sb.write_string("\" height=\"")
+    sb.write_string(fmt1(frame_h))
+    sb.write_string("\" fill=\"none\" stroke=\"")
+    sb.write_string(pal.ocean_stroke)
+    sb.write_string("\" stroke-opacity=\"0.38\" stroke-width=\"1.1\"/>\n")
+    sb.write_string("    <rect x=\"")
+    sb.write_string(fmt1(frame_x - 3.0))
+    sb.write_string("\" y=\"")
+    sb.write_string(fmt1(frame_y - 3.0))
+    sb.write_string("\" width=\"")
+    sb.write_string(fmt1(frame_w + 6.0))
+    sb.write_string("\" height=\"")
+    sb.write_string(fmt1(frame_h + 6.0))
+    sb.write_string("\" fill=\"none\" stroke=\"")
+    sb.write_string(pal.ocean_stroke)
+    sb.write_string("\" stroke-opacity=\"0.18\" stroke-width=\"0.6\"/>\n")
+
+    // Coordinate tick labels along neatline using CartoProjection
+    let cp_opt : @projections.CartoProjection? = Some(
+      @projections.CartoProjection::from_params(params),
+    ) catch {
+      _ => None
+    }
+    match cp_opt {
+      Some(cp) => {
+        // Longitude ticks along bottom/top neatline
+        let lon_offsets = [-120.0, -60.0, 0.0, 60.0, 120.0]
+        let mut last_tx = -1.0e9
+        for i = 0; i < lon_offsets.length(); i = i + 1 {
+          let lon_v = @types.wrap_lon_deg(params.lon_0 + lon_offsets[i])
+          let pt_opt : @types.Coord2D? = Some(
+            cp.forward_deg(lon_v, params.lat_0.max(-50.0).min(50.0)),
+          ) catch {
+            _ => None
+          }
+          match pt_opt {
+            Some(pt) => {
+              let sx = cx + (pt.x - mid_x) * scale
+              if !sx.is_nan() &&
+                sx > frame_x + 28.0 &&
+                sx < frame_x + frame_w - 28.0 &&
+                (sx - last_tx).abs() > 54.0 {
+                last_tx = sx
+                sb.write_string("    <line x1=\"")
+                sb.write_string(fmt1(sx))
+                sb.write_string("\" y1=\"")
+                sb.write_string(fmt1(frame_y + frame_h))
+                sb.write_string("\" x2=\"")
+                sb.write_string(fmt1(sx))
+                sb.write_string("\" y2=\"")
+                sb.write_string(fmt1(frame_y + frame_h + 4.5))
+                sb.write_string("\" stroke=\"")
+                sb.write_string(pal.text_muted)
+                sb.write_string("\" stroke-width=\"0.8\"/>\n")
+                sb.write_string("    <text x=\"")
+                sb.write_string(fmt1(sx))
+                sb.write_string("\" y=\"")
+                sb.write_string(fmt1(frame_y + frame_h + 14.0))
+                sb.write_string("\" text-anchor=\"middle\" fill=\"")
+                sb.write_string(pal.text_muted)
+                sb.write_string(
+                  "\" font-family=\"ui-monospace,Consolas,monospace\" font-size=\"9.5\">",
+                )
+                sb.write_string(fmt_lon_label(lon_v))
+                sb.write_string("</text>\n")
+              }
+            }
+            None => ()
+          }
+        }
+        // Latitude ticks along left neatline
+        let lat_ticks = [-60.0, -30.0, 0.0, 30.0, 60.0]
+        let mut last_ty = -1.0e9
+        for i = 0; i < lat_ticks.length(); i = i + 1 {
+          let lat_v = lat_ticks[i]
+          let pt_opt : @types.Coord2D? = Some(
+            cp.forward_deg(params.lon_0, lat_v),
+          ) catch {
+            _ => None
+          }
+          match pt_opt {
+            Some(pt) => {
+              let sy = cy - (pt.y - mid_y) * scale
+              if !sy.is_nan() &&
+                sy > frame_y + 18.0 &&
+                sy < frame_y + frame_h - 18.0 &&
+                (sy - last_ty).abs() > 26.0 {
+                last_ty = sy
+                sb.write_string("    <line x1=\"")
+                sb.write_string(fmt1(frame_x - 4.5))
+                sb.write_string("\" y1=\"")
+                sb.write_string(fmt1(sy))
+                sb.write_string("\" x2=\"")
+                sb.write_string(fmt1(frame_x))
+                sb.write_string("\" y2=\"")
+                sb.write_string(fmt1(sy))
+                sb.write_string("\" stroke=\"")
+                sb.write_string(pal.text_muted)
+                sb.write_string("\" stroke-width=\"0.8\"/>\n")
+                sb.write_string("    <text x=\"")
+                sb.write_string(fmt1(frame_x - 7.0))
+                sb.write_string("\" y=\"")
+                sb.write_string(fmt1(sy + 3.2))
+                sb.write_string("\" text-anchor=\"end\" fill=\"")
+                sb.write_string(pal.text_muted)
+                sb.write_string(
+                  "\" font-family=\"ui-monospace,Consolas,monospace\" font-size=\"9.5\">",
+                )
+                sb.write_string(fmt_lat_label(lat_v))
+                sb.write_string("</text>\n")
+              }
+            }
+            None => ()
+          }
+        }
+      }
+      None => ()
+    }
+    sb.write_string("  </g>\n")
+  }
+
+  // Dynamic Ground-True Scale Bar (computed from Tissot local scale at map center)
+  if config.show_scale_bar {
+    let sc_lon = match config.compass_lon {
+      Some(v) => v
+      None => params.lon_0
+    }
+    let sc_lat = match config.compass_lat {
+      Some(v) => v.max(-80.0).min(80.0)
+      None => params.lat_0.max(-80.0).min(80.0)
+    }
+    let local_factor = try {
+      let f = @distortion.compute_factors(params, sc_lon, sc_lat)
+      (0.5 * (f.tissot_a + f.tissot_b)).max(0.05)
+    } catch {
+      _ => 1.0
+    }
+    let px_per_m = (scale * local_factor).max(1.0e-9)
+    let raw_km = 140.0 / px_per_m / 1000.0
+    let nice_km = snap_nice_km(raw_km)
+    let bar_w = (nice_km * 1000.0 * px_per_m).max(56.0).min(210.0)
+    let box_w = bar_w + 26.0
+    let box_h = 38.0
+    let bx = frame_x + 12.0
+    let by = frame_y + frame_h - box_h - 10.0
+    let seg_w = bar_w / 4.0
+    let half_km = nice_km * 0.5
+    sb.write_string("  <g id=\"scale-bar\">\n")
+    sb.write_string("    <rect x=\"")
+    sb.write_string(fmt1(bx))
+    sb.write_string("\" y=\"")
+    sb.write_string(fmt1(by))
+    sb.write_string("\" width=\"")
+    sb.write_string(fmt1(box_w))
+    sb.write_string("\" height=\"")
+    sb.write_string(fmt1(box_h))
+    sb.write_string("\" rx=\"5\" fill=\"")
+    sb.write_string(pal.bg)
+    sb.write_string("\" fill-opacity=\"0.82\" stroke=\"")
+    sb.write_string(pal.ocean_stroke)
+    sb.write_string("\" stroke-opacity=\"0.35\" stroke-width=\"0.8\"/>\n")
+    for s = 0; s < 4; s = s + 1 {
+      let fill_seg = if s % 2 == 0 { pal.text_main } else { pal.bg }
+      sb.write_string("    <rect x=\"")
+      sb.write_string(fmt1(bx + 13.0 + s.to_double() * seg_w))
+      sb.write_string("\" y=\"")
+      sb.write_string(fmt1(by + 16.0))
+      sb.write_string("\" width=\"")
+      sb.write_string(fmt1(seg_w))
+      sb.write_string("\" height=\"6\" fill=\"")
+      sb.write_string(fill_seg)
+      sb.write_string("\" stroke=\"")
+      sb.write_string(pal.text_main)
+      sb.write_string("\" stroke-width=\"0.8\"/>\n")
+    }
+    sb.write_string("    <text x=\"")
+    sb.write_string(fmt1(bx + 13.0))
+    sb.write_string("\" y=\"")
+    sb.write_string(fmt1(by + 12.0))
+    sb.write_string("\" fill=\"")
+    sb.write_string(pal.text_muted)
+    sb.write_string(
+      "\" font-family=\"ui-monospace,Consolas,monospace\" font-size=\"9\">0</text>\n",
+    )
+    sb.write_string("    <text x=\"")
+    sb.write_string(fmt1(bx + 13.0 + 0.5 * bar_w))
+    sb.write_string("\" y=\"")
+    sb.write_string(fmt1(by + 12.0))
+    sb.write_string("\" text-anchor=\"middle\" fill=\"")
+    sb.write_string(pal.text_muted)
+    sb.write_string(
+      "\" font-family=\"ui-monospace,Consolas,monospace\" font-size=\"9\">",
+    )
+    sb.write_string(fmt_compact_num(half_km))
+    sb.write_string("</text>\n")
+    sb.write_string("    <text x=\"")
+    sb.write_string(fmt1(bx + 13.0 + bar_w))
+    sb.write_string("\" y=\"")
+    sb.write_string(fmt1(by + 12.0))
+    sb.write_string("\" text-anchor=\"end\" fill=\"")
+    sb.write_string(pal.text_main)
+    sb.write_string(
+      "\" font-family=\"ui-monospace,Consolas,monospace\" font-size=\"9\" font-weight=\"600\">",
+    )
+    sb.write_string(fmt_compact_num(nice_km))
+    sb.write_string(" km</text>\n")
+    sb.write_string("    <text x=\"")
+    sb.write_string(fmt1(bx + 13.0))
+    sb.write_string("\" y=\"")
+    sb.write_string(fmt1(by + 33.0))
+    sb.write_string("\" fill=\"")
+    sb.write_string(pal.text_muted)
+    sb.write_string(
+      "\" font-family=\"system-ui,-apple-system,sans-serif\" font-size=\"8.5\">Scale @ ",
+    )
+    sb.write_string(fmt_lat_label(sc_lat))
+    sb.write_string("</text>\n")
+    sb.write_string("  </g>\n")
+  }
+
+  // True-North Compass Rose with Meridian Convergence Angle (gamma)
+  if config.show_compass {
+    let c_lon = match config.compass_lon {
+      Some(v) => v
+      None => params.lon_0
+    }
+    let c_lat = match config.compass_lat {
+      Some(v) => v.max(-80.0).min(80.0)
+      None => params.lat_0.max(-80.0).min(80.0)
+    }
+    let conv_deg = try {
+      let f = @distortion.compute_factors(params, c_lon, c_lat)
+      if f.meridian_convergence_deg.is_nan() ||
+        f.meridian_convergence_deg.is_inf() {
+        0.0
+      } else {
+        f.meridian_convergence_deg
+      }
+    } catch {
+      _ => 0.0
+    }
+    let rx = frame_x + frame_w - 40.0
+    let ry = frame_y + 40.0
+    sb.write_string("  <g id=\"compass\" data-convergence-deg=\"")
+    sb.write_string(fmt1(conv_deg))
+    sb.write_string("\">\n")
+    sb.write_string("    <circle cx=\"")
+    sb.write_string(fmt1(rx))
+    sb.write_string("\" cy=\"")
+    sb.write_string(fmt1(ry))
+    sb.write_string("\" r=\"26\" fill=\"")
+    sb.write_string(pal.bg)
+    sb.write_string("\" fill-opacity=\"0.82\" stroke=\"")
+    sb.write_string(pal.ocean_stroke)
+    sb.write_string("\" stroke-opacity=\"0.4\" stroke-width=\"0.9\"/>\n")
+    // Faint vertical Grid North reference line
+    sb.write_string("    <line x1=\"")
+    sb.write_string(fmt1(rx))
+    sb.write_string("\" y1=\"")
+    sb.write_string(fmt1(ry - 21.0))
+    sb.write_string("\" x2=\"")
+    sb.write_string(fmt1(rx))
+    sb.write_string("\" y2=\"")
+    sb.write_string(fmt1(ry + 18.0))
+    sb.write_string("\" stroke=\"")
+    sb.write_string(pal.text_muted)
+    sb.write_string(
+      "\" stroke-opacity=\"0.45\" stroke-width=\"0.7\" stroke-dasharray=\"2 2\"/>\n",
+    )
+    // True-North pointer rotated by meridian convergence gamma
+    sb.write_string("    <g transform=\"translate(")
+    sb.write_string(fmt1(rx))
+    sb.write_string(",")
+    sb.write_string(fmt1(ry))
+    sb.write_string(") rotate(")
+    sb.write_string(fmt1(conv_deg))
+    sb.write_string(")\">\n")
+    sb.write_string("      <polygon points=\"0,-18 5.5,2 0,-2\" fill=\"")
+    sb.write_string(pal.ocean_stroke)
+    sb.write_string("\"/>\n")
+    sb.write_string("      <polygon points=\"0,-18 -5.5,2 0,-2\" fill=\"")
+    sb.write_string(pal.text_main)
+    sb.write_string("\"/>\n")
+    sb.write_string("      <polygon points=\"0,15 4,2 0,-2 -4,2\" fill=\"")
+    sb.write_string(pal.text_muted)
+    sb.write_string("\" fill-opacity=\"0.65\"/>\n")
+    sb.write_string(
+      "      <text x=\"0\" y=\"-19.5\" text-anchor=\"middle\" fill=\"",
+    )
+    sb.write_string(pal.text_main)
+    sb.write_string(
+      "\" font-family=\"system-ui,-apple-system,sans-serif\" font-size=\"8.5\" font-weight=\"700\">N</text>\n",
+    )
+    sb.write_string("    </g>\n")
+    let sign_prefix = if conv_deg > 0.05 { "+" } else { "" }
+    sb.write_string("    <text x=\"")
+    sb.write_string(fmt1(rx))
+    sb.write_string("\" y=\"")
+    sb.write_string(fmt1(ry + 36.0))
+    sb.write_string("\" text-anchor=\"middle\" fill=\"")
+    sb.write_string(pal.text_muted)
+    sb.write_string(
+      "\" font-family=\"ui-monospace,Consolas,monospace\" font-size=\"8.5\">γ=",
+    )
+    sb.write_string(sign_prefix)
+    sb.write_string(fmt1(conv_deg))
+    sb.write_string("°</text>\n")
+    sb.write_string("  </g>\n")
+  }
+
+  // Title & Subtitle
   if config.title.length() > 0 {
     sb.write_string("  <text x=\"24\" y=\"30\" fill=\"")
     sb.write_string(pal.text_main)
@@ -597,16 +1026,122 @@ pub fn render_svg_map(
     sb.write_string("</text>\n")
   }
 
+  // Stepped Choropleth Color Legend (when thematic classification is attached)
+  match config.choropleth {
+    Some(cb) if cb.colors.length() > 0 => {
+      let k = cb.colors.length()
+      let swatch_w = (360.0 / k.to_double()).min(72.0).max(34.0)
+      let total_w = swatch_w * k.to_double()
+      let lx = 0.5 * (config.width - total_w)
+      let ly = config.height - 46.0
+      sb.write_string("  <g id=\"choropleth-legend\">\n")
+      let l_title = if config.choropleth_title.length() > 0 {
+        config.choropleth_title
+      } else {
+        "Choropleth"
+      }
+      let unit_sfx = if config.choropleth_unit.length() > 0 {
+        " (" + config.choropleth_unit + ")"
+      } else {
+        ""
+      }
+      let gvf_pct = ((cb.gvf * 1000.0).round() / 10.0).to_string()
+      sb.write_string("    <text x=\"")
+      sb.write_string(fmt1(lx))
+      sb.write_string("\" y=\"")
+      sb.write_string(fmt1(ly - 6.0))
+      sb.write_string("\" fill=\"")
+      sb.write_string(pal.text_main)
+      sb.write_string(
+        "\" font-family=\"system-ui,-apple-system,sans-serif\" font-size=\"10.5\" font-weight=\"600\">",
+      )
+      sb.write_string(xml_escape(l_title + unit_sfx))
+      sb.write_string("</text>\n")
+      sb.write_string("    <text x=\"")
+      sb.write_string(fmt1(lx + total_w))
+      sb.write_string("\" y=\"")
+      sb.write_string(fmt1(ly - 6.0))
+      sb.write_string("\" text-anchor=\"end\" fill=\"")
+      sb.write_string(pal.text_muted)
+      sb.write_string(
+        "\" font-family=\"ui-monospace,Consolas,monospace\" font-size=\"9.5\">",
+      )
+      sb.write_string(xml_escape(class_method_label(cb.scheme)))
+      sb.write_string(" · GVF ")
+      sb.write_string(gvf_pct)
+      sb.write_string("%</text>\n")
+      for c = 0; c < k; c = c + 1 {
+        let sx = lx + c.to_double() * swatch_w
+        sb.write_string("    <rect x=\"")
+        sb.write_string(fmt1(sx))
+        sb.write_string("\" y=\"")
+        sb.write_string(fmt1(ly))
+        sb.write_string("\" width=\"")
+        sb.write_string(fmt1(swatch_w))
+        sb.write_string("\" height=\"12\" fill=\"")
+        sb.write_string(xml_escape(cb.colors[c]))
+        sb.write_string("\" stroke=\"")
+        sb.write_string(pal.bg)
+        sb.write_string("\" stroke-width=\"0.7\"/>\n")
+      }
+      for b = 0; b <= k && b < cb.bounds.length(); b = b + 1 {
+        let bx = lx + b.to_double() * swatch_w
+        sb.write_string("    <text x=\"")
+        sb.write_string(fmt1(bx))
+        sb.write_string("\" y=\"")
+        sb.write_string(fmt1(ly + 24.0))
+        sb.write_string("\" text-anchor=\"middle\" fill=\"")
+        sb.write_string(pal.text_muted)
+        sb.write_string(
+          "\" font-family=\"ui-monospace,Consolas,monospace\" font-size=\"9\">",
+        )
+        sb.write_string(fmt_compact_num(cb.bounds[b]))
+        sb.write_string("</text>\n")
+      }
+      sb.write_string("  </g>\n")
+    }
+    _ => ()
+  }
+
   if config.show_legend {
     sb.write_string("  <text x=\"24\" y=\"")
-    sb.write_string(fmt1(config.height - 14.0))
+    sb.write_string(fmt1(config.height - 10.0))
     sb.write_string("\" fill=\"")
     sb.write_string(pal.text_muted)
     sb.write_string(
-      "\" font-family=\"system-ui,-apple-system,sans-serif\" font-size=\"11\">Compiled headlessly by moonproj (Pure MoonBit Cartography Engine)</text>\n",
+      "\" font-family=\"system-ui,-apple-system,sans-serif\" font-size=\"10\">Compiled headlessly by moonproj (Pure MoonBit Cartography Engine)</text>\n",
     )
   }
 
   sb.write_string("</svg>\n")
   sb.to_string()
+}
+
+///|
+/// High-level convenience compiler: classifies feature values using Fisher-Jenks / Quantile /
+/// Equal-Interval, colors features accordingly, and emits a publication-grade choropleth SVG
+/// complete with stepped legend, dynamic ground scale bar, convergence compass, and neatline.
+pub fn render_choropleth_svg(
+  params : @types.ProjParams,
+  features : Array[@types.CartoFeature],
+  spec : ChoroplethSpec,
+  config~ : SvgMapConfig = SvgMapConfig::default(),
+) -> (String, ClassBreaks) raise @types.ProjError {
+  let (themed_features, breaks) = apply_choropleth(features, spec)
+  let merged_cfg : SvgMapConfig = {
+    ..config,
+    choropleth: Some(breaks),
+    choropleth_title: if config.choropleth_title.length() > 0 {
+      config.choropleth_title
+    } else {
+      spec.legend_title
+    },
+    choropleth_unit: if config.choropleth_unit.length() > 0 {
+      config.choropleth_unit
+    } else {
+      spec.unit
+    },
+  }
+  let svg = render_svg_map(params, themed_features, config=merged_cfg)
+  (svg, breaks)
 }

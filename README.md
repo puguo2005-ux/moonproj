@@ -57,10 +57,11 @@
   - 支持 3 轴旋转后的局部尺度 `(h, k)`、面积比 `s`、最大角变形 `ω` 与子午线收敛角 `γ`；
   - `rank_projections_for_region` 基于 cos(φ) 面积加权 Airy-Kavrayskiy 数值积分自动评比 21 种投影，并按 Snyder 1/6–5/6 规则自动给出最优标准纬线；
   - `web_api` 提供零 JSON `batch_distortion_flat` 接口，支持 225 国实时畸变热力图 15 ms 级渲染。
-- **无头纯 MoonBit SVG 矢量地图编译器（`render/`）**：零 DOM 依赖，直接编译输出含海洋/六瓣底图、经纬网、专题高亮与 Tissot 层的独立 `.svg` 地图文件（支持 `DarkOcean` / `ClassicAtlas` / `Blueprint` 3 套主题）。
+- **纯 MoonBit 专题分级设色引擎（`render/choropleth.mbt`）**：内置 **Fisher-Jenks 自然断点动态规划**（$O(k \cdot n^2)$ 平移前缀和数值稳定实现 + GVF 拟合优度）、Quantile 分位数、Equal-Interval 等距及自定义断点分类，搭配 **ColorBrewer（Apache-2.0）与 Viridis（CC0）** 6 套色盲友好制图色带（专注专题地图分级，不重复造通用色彩空间库）。
+- **无头纯 MoonBit 出版级 SVG 矢量地图编译器（`render/svg.mbt`）**：零 DOM 依赖，直接编译输出含海洋/六瓣底图、经纬网、专题分级填色、**动态地面真实比例尺**、**带子午线收敛角 `γ` 偏转的真北指北针**、**经纬网图廓刻度（Neatline）**、**分段色阶图例（含 GVF）**与 Tissot 层的独立 `.svg` 地图文件（支持 `DarkOcean` / `ClassicAtlas` / `Blueprint` 3 套主题）。
 - **在线 5 大全屏 WebGIS 工作台（`web/`）**：
   1. 🌍 **3D 地球仪**：1:50m 全球 225 国 60 FPS 惯性旋转、城市标注防重叠避让与点击调用 `moongeodesy` 实算国土椭球面积；
-  2. 🗺️ **27 投影实验室**：支持 3 轴滚转角 `gamma`、6 瓣 Goode 一键视图、零 JSON 225 国畸变热力图、双投影对比与 **一键导出纯 MoonBit 编译 `.svg`**；
+  2. 🗺️ **27 投影实验室**：支持 3 轴滚转角 `gamma`、6 瓣 Goode 一键视图、**拖入/粘贴 CSV 或内置数据实时跑 MoonBit Fisher-Jenks 专题分级填色**、零 JSON 225 国畸变热力图、双投影对比、**一键导出带比例尺与 `γ` 指北针的纯 MoonBit 出版级 `.svg`**，以及 **一键复制可复现 MoonBit 代码 / URL 状态分享**；
   3. 📊 **Airy-Kavrayskiy 畸变审计选型**：实时积分 21 投影排行榜 + 面积/角度 Pareto 散点图 + 一键套用最优投影与标准纬线；
   4. ✈️ **27 投影测地航线 & 生态协同**：实时演示 `ChrisTu117/moongeodesy` 测地/恒向航线与偏移转换、`wuhaiting321/mooncrs` 官方 `TransformationReport`；
   5. ⚡ **Wasm-GC vs JS ESM 同台竞速**：零导入 `moonproj.wasm` 与 `moonproj.js` 实时吞吐量对比与 IEEE-754 Bit-Exact 校验。
@@ -132,7 +133,7 @@ fn main {
 moon update
 moon check --target all
 
-# 运行单元测试（JS & Wasm-GC，45/45 通过，含 d3-geo / Snyder 外部基线对拍与真实国界拓扑回归）
+# 运行单元测试（JS & Wasm-GC，51/51 通过，含 d3-geo / Snyder / Fisher-Jenks 外部基线对拍与真实国界拓扑回归）
 moon test --target js
 moon test --target wasm-gc
 
@@ -152,5 +153,5 @@ moon build --target wasm-gc --release
 - 完整直接依赖与上游参考许可声明见 [NOTICE](NOTICE)：
   - 直接依赖：`wuhaiting321/mooncrs@0.1.0`（Apache-2.0）、`ChrisTu117/moongeodesy@0.2.5`（MIT）
   - 算法参考：`d3/d3-geo`（BSD-3-Clause）、John P. Snyder *Map Projections — A Working Manual*（USGS 1395，Public Domain）
-  - 演示底图数据：Natural Earth 1:50m Cultural Vectors（Public Domain / CC0，仅用于 `web/` 交互演示）
+  - 制图色带与演示底图：ColorBrewer（Apache-2.0，Cynthia Brewer）、Viridis（CC0）、Natural Earth 1:50m Cultural Vectors（Public Domain / CC0，仅用于 `web/` 交互演示）
 - 更多测试与精度细节见 [docs/ACCURACY.md](docs/ACCURACY.md)。

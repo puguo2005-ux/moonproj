@@ -125,6 +125,30 @@ pub fn render_svg_map(
 }
 
 ///|
+/// Classify a numeric dataset into thematic choropleth breaks using Fisher-Jenks DP,
+/// Quantile, Equal-Interval, or Custom thresholds with ColorBrewer / Viridis ramps.
+pub fn classify_values(
+  values : Array[Double],
+  num_classes~ : Int32 = 5,
+  scheme~ : @render.ClassMethod = @render.ClassMethod::Jenks,
+  ramp~ : @render.ColorRamp = @render.ColorRamp::YlGnBu,
+) -> @render.ClassBreaks {
+  @render.classify_values(values, num_classes~, scheme~, ramp~)
+}
+
+///|
+/// Classify thematic feature values and compile a publication-grade choropleth SVG map
+/// (with stepped color legend, dynamic ground scale bar, convergence compass, and neatline).
+pub fn render_choropleth_svg(
+  p : @types.ProjParams,
+  features : Array[@types.CartoFeature],
+  spec : @render.ChoroplethSpec,
+  config~ : @render.SvgMapConfig = @render.SvgMapConfig::default(),
+) -> (String, @render.ClassBreaks) raise @types.ProjError {
+  @render.render_choropleth_svg(p, features, spec, config~)
+}
+
+///|
 /// Generate configurable global graticule lines (meridians, parallels, equator, tropics, polar circles).
 pub fn graticule(
   step_lon~ : Double = 30.0,

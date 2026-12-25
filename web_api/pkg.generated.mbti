@@ -8,9 +8,13 @@ pub fn benchmark_case(Int32, Int32) -> Double
 
 pub fn china_convert_json(String, Double, Double) -> String
 
+pub fn classify_choropleth_json(FixedArray[Double], Int32, String, String) -> String
+
 pub fn clip_project_line_flat(String, Double, Double, Double, Double, Double, FixedArray[Double], Double) -> FixedArray[Double]
 
 pub fn clip_project_ring_flat(String, Double, Double, Double, Double, Double, FixedArray[Double], Double) -> FixedArray[Double]
+
+pub fn compile_choropleth_svg_json(String, Double, Double, Double, Double, Double, String, String, Bool, Bool, Bool, Bool, Bool, Double, Double, String, String, String, Int32, String, String, String, String) -> String
 
 pub fn compile_svg_map_json(String, Double, Double, Double, Double, Double, String, String, Bool, Bool, String, String) -> String
 

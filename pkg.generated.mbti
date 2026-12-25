@@ -14,6 +14,8 @@ import {
 // Values
 pub fn audit_region(@types.ProjParams, Double, Double, Double, Double, step_deg? : Double) -> @distortion.RegionAudit
 
+pub fn classify_values(Array[Double], num_classes? : Int32, scheme? : @render.ClassMethod, ramp? : @render.ColorRamp) -> @render.ClassBreaks
+
 pub fn clip_and_project_polygon(@types.ProjParams, Array[@types.Coord2D], tolerance_m? : Double) -> Array[Array[@types.Coord2D]] raise @types.ProjError
 
 pub fn clip_polygon_circle(Array[@types.Coord2D], @rotation.Rotation3D, Double) -> Array[Array[@types.Coord2D]]
@@ -33,6 +35,8 @@ pub fn params(String, lon_0? : Double, lat_0? : Double, gamma? : Double, lat_1? 
 pub fn projection(@types.ProjParams) -> @projections.CartoProjection raise @types.ProjError
 
 pub fn rank_projections(Double, Double, Double, Double, step_deg? : Double, priority? : String) -> Array[@distortion.RegionAudit]
+
+pub fn render_choropleth_svg(@types.ProjParams, Array[@types.CartoFeature], @render.ChoroplethSpec, config? : @render.SvgMapConfig) -> (String, @render.ClassBreaks) raise @types.ProjError
 
 pub fn render_svg_map(@types.ProjParams, Array[@types.CartoFeature], config? : @render.SvgMapConfig) -> String raise @types.ProjError
 

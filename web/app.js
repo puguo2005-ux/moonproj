@@ -1,4 +1,4 @@
-import * as moonproj from "./vendor/moonproj.js?v=20261224v5";
+import * as moonproj from "./vendor/moonproj.js?v=20261225v6";
 import {
   NE_FEATURES,
   NE_CENTROIDS_FLAT,
@@ -12,7 +12,7 @@ import {
   prepareCustomRingsForProjection,
   findCountryAtLonLat,
   getAnalyticalBounds,
-} from "./world_data.js?v=20261224v5";
+} from "./world_data.js?v=20261225v6";
 
 // ==================== HELPERS & PRECOMPUTED GEOMETRY ====================
 const $ = (id) => document.getElementById(id);
@@ -151,7 +151,7 @@ document.querySelectorAll(".copy-btn").forEach((btn) => {
 const statusEl = $("engineStatus");
 try {
   const probe = parseRes(moonproj.project_point_json("wintri", 105, 0, 0, NaN, NaN, 116.3974, 39.9093));
-  statusEl.textContent = probe.ok ? "MoonBit · 27 Proj · 45 Tests ✓" : "Engine Error";
+  statusEl.textContent = probe.ok ? "MoonBit · 27 Proj · 51 Tests ✓" : "Engine Error";
 } catch (err) {
   statusEl.textContent = "Load Failed";
   console.error(err);
@@ -763,7 +763,183 @@ const studioState = {
   lastX: 0,
   lastY: 0,
   lastView: null,
+  choroSource: "none",
+  choroMethod: "jenks",
+  choroClasses: 5,
+  choroRamp: "ylgnbu",
+  choroTitle: "Thematic Choropleth",
+  choroUnit: "",
+  choroValuesByCode: new Map(),
+  choroResult: null,
+  choroColorsByIdx: new Map(),
 };
+
+const SAMPLE_CSV_DATA = `# ISO3/Name, Value (Renewable Energy Share % Demo)
+NOR,98.4
+ISL,99.1
+BRA,84.8
+CAN,67.2
+SWE,65.5
+NZL,82.1
+CHN,33.4
+DEU,48.6
+GBR,44.2
+ESP,51.3
+FRA,27.8
+USA,22.9
+IND,23.5
+JPN,24.1
+AUS,35.8
+RUS,19.4
+ZAF,12.6
+KOR,10.2
+SAU,1.8
+MEX,25.4
+IDN,18.7
+ARG,31.2
+TUR,42.5
+ITA,41.8
+ETH,96.0
+KEN,87.5
+CHL,59.4
+COL,71.8`;
+
+function fmtCompactVal(v) {
+  const av = Math.abs(v);
+  if (av >= 1e9) return `${(v / 1e9).toFixed(1)}B`;
+  if (av >= 1e6) return `${(v / 1e6).toFixed(1)}M`;
+  if (av >= 1e4) return `${(v / 1e3).toFixed(1)}K`;
+  if (av >= 100) return Math.round(v).toString();
+  return v.toFixed(1);
+}
+
+function parseSimpleCsvToMap(text) {
+  const byCode = new Map();
+  const nameToCode = new Map();
+  for (const f of NE_FEATURES) {
+    nameToCode.set(f.code.toUpperCase(), f.code);
+    nameToCode.set(f.name.toUpperCase(), f.code);
+    if (f.zh) nameToCode.set(f.zh.trim(), f.code);
+  }
+  const lines = (text || "").split(/\r?\n/);
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const parts = line.split(/[,\t;]+/).map((s) => s.trim().replace(/^"|"$/g, ""));
+    if (parts.length < 2) continue;
+    const val = parseFloat(parts[1]);
+    if (!Number.isFinite(val)) continue;
+    const key = parts[0];
+    const code = nameToCode.get(key.toUpperCase()) || nameToCode.get(key);
+    if (code) byCode.set(code, val);
+  }
+  return byCode;
+}
+
+function recomputeChoropleth() {
+  studioState.choroColorsByIdx = new Map();
+  studioState.choroResult = null;
+  if (studioState.choroSource === "none") {
+    $("choroControls").style.display = "none";
+    return;
+  }
+  $("choroControls").style.display = "block";
+  $("choroCsvBox").style.display = studioState.choroSource === "csv" ? "block" : "none";
+
+  const valMap = new Map();
+  if (studioState.choroSource === "area") {
+    studioState.choroTitle = "Land Area (moongeodesy)";
+    studioState.choroUnit = "km²";
+    for (const f of NE_FEATURES) {
+      const m = computeCountryMetrics(f);
+      if (m.areaKm2 > 0) valMap.set(f.code, m.areaKm2);
+    }
+  } else if (studioState.choroSource === "thermal") {
+    studioState.choroTitle = "Latitude Thermal Index";
+    studioState.choroUnit = "°C eq";
+    for (let i = 0; i < NE_FEATURES.length; i++) {
+      const lat = NE_CENTROIDS_FLAT[i * 2 + 1];
+      const v = Math.max(-25, 29.0 - 0.62 * Math.abs(lat));
+      valMap.set(NE_FEATURES[i].code, Math.round(v * 10) / 10);
+    }
+  } else if (studioState.choroSource === "csv") {
+    studioState.choroTitle = "Custom CSV Choropleth";
+    studioState.choroUnit = "";
+    const parsed = parseSimpleCsvToMap($("csvTextInput").value);
+    for (const [k, v] of parsed.entries()) valMap.set(k, v);
+  }
+  studioState.choroValuesByCode = valMap;
+
+  // Build aligned FixedArray[Double] (`NaN` for missing countries) and classify inside MoonBit!
+  const flatVals = new Array(NE_FEATURES.length);
+  let matched = 0;
+  for (let i = 0; i < NE_FEATURES.length; i++) {
+    const v = valMap.get(NE_FEATURES[i].code);
+    if (Number.isFinite(v)) {
+      flatVals[i] = v;
+      matched++;
+    } else {
+      flatVals[i] = NaN;
+    }
+  }
+  if (matched < 2) {
+    $("choroStatus").textContent = "请载入至少 2 个有效国家数据 (ISO3,数值)";
+    return;
+  }
+  const res = parseRes(moonproj.classify_choropleth_json(
+    flatVals,
+    studioState.choroClasses,
+    studioState.choroMethod,
+    studioState.choroRamp,
+  ));
+  if (res.ok) {
+    studioState.choroResult = res;
+    for (let i = 0; i < NE_FEATURES.length; i++) {
+      const ci = res.class_indices[i];
+      if (ci >= 0 && ci < res.colors.length) {
+        studioState.choroColorsByIdx.set(i, res.colors[ci]);
+      }
+    }
+    $("choroStatus").textContent = `MoonBit ${res.method} · GVF ${(res.gvf * 100).toFixed(1)}% · 匹配 ${matched} 国`;
+  } else {
+    $("choroStatus").textContent = `分级失败: ${res.error}`;
+  }
+}
+
+function buildReproducibleMoonbitSnippet() {
+  const item = getCatalogItem(studioState.projId);
+  const args = makeProjArgs(item, studioState);
+  const themeEnum = studioState.theme === "light" ? "@render.SvgTheme::ClassicAtlas" : "@render.SvgTheme::DarkOcean";
+  const schemeEnum = studioState.choroMethod === "quantile"
+    ? "@render.ClassMethod::Quantile"
+    : studioState.choroMethod === "equal"
+      ? "@render.ClassMethod::EqualInterval"
+      : "@render.ClassMethod::Jenks";
+  const rampMap = {
+    ylgnbu: "YlGnBu", viridis: "Viridis", orrd: "OrRd",
+    pubugn: "PuBuGn", rdylbu: "RdYlBu", blues: "Blues",
+  };
+  const rampEnum = `@render.ColorRamp::${rampMap[studioState.choroRamp] || "YlGnBu"}`;
+  const lines = [
+    `let p = @moonproj.params("${args.id}", lon_0=${args.lon0.toFixed(1)}, lat_0=${args.lat0.toFixed(1)}, gamma=${args.gamma.toFixed(1)})`,
+    `let cfg = @render.SvgMapConfig::default(`,
+    `  theme=${themeEnum},`,
+    `  title="moonproj — ${item.id}",`,
+    `  show_scale_bar=${$("chkSvgScaleBar").checked},`,
+    `  show_compass=${$("chkSvgCompass").checked},`,
+    `  show_neatline=${$("chkSvgNeatline").checked},`,
+    `)`,
+  ];
+  if (studioState.choroSource !== "none") {
+    lines.push(
+      `let spec = @render.ChoroplethSpec::new(values, num_classes=${studioState.choroClasses}, scheme=${schemeEnum}, ramp=${rampEnum})`,
+      `let (svg, breaks) = try! @moonproj.render_choropleth_svg(p, features, spec, config=cfg)`,
+    );
+  } else {
+    lines.push(`let svg = try! @moonproj.render_svg_map(p, features, config=cfg)`);
+  }
+  return lines.join("\n");
+}
 
 const studioCrossFade = createCrossFadeController();
 
@@ -946,6 +1122,10 @@ function renderMapOnCanvas(canvas, item, isPrimary) {
     (oi) => {
       if (oi === studioState.hoveredCountryIdx) return th.hoverFill;
       if (hmColors && hmColors.has(oi)) return hmColors.get(oi);
+      if (studioState.choroSource !== "none") {
+        if (studioState.choroColorsByIdx.has(oi)) return studioState.choroColorsByIdx.get(oi);
+        return isDark ? "rgba(30,41,59,0.55)" : "#e2e8f0";
+      }
       if (chinaHighlight && oi === chnIdx) return th.chinaFill;
       if (oi === studioState.selectedCountryIdx) return th.selectFill;
       return countryColorPalette(oi, isDark);
@@ -1069,11 +1249,29 @@ function renderMapOnCanvas(canvas, item, isPrimary) {
   if (isPrimary) {
     $("hudProj").textContent = `${item.id} · λ=${args.lon0.toFixed(0)}° φ=${args.lat0.toFixed(0)}° γ=${args.gamma.toFixed(0)}°`;
     $("hudRenderMs").textContent = `1:50m · 225 国 · ${dt} ms`;
-    $("heatmapLegend").style.display = hmMode === "none" ? "none" : "block";
-    $("hmLegendTitle").textContent = hmMode === "area" ? "面积变形热力图 |log₂(s)|" : "最大角变形热力图 ω (°)";
-    $("hmLegendTicks").innerHTML = hmMode === "area"
-      ? "<span>1.0×</span><span>1.5×</span><span>2.5×</span><span>5×+</span>"
-      : "<span>0°</span><span>15°</span><span>35°</span><span>60°+</span>";
+    const legendEl = $("heatmapLegend");
+    const barEl = legendEl.querySelector(".hm-bar");
+    if (hmMode !== "none") {
+      legendEl.style.display = "block";
+      barEl.className = "hm-bar";
+      barEl.innerHTML = "";
+      $("hmLegendTitle").textContent = hmMode === "area" ? "面积变形热力图 |log₂(s)|" : "最大角变形热力图 ω (°)";
+      $("hmLegendTicks").innerHTML = hmMode === "area"
+        ? "<span>1.0×</span><span>1.5×</span><span>2.5×</span><span>5×+</span>"
+        : "<span>0°</span><span>15°</span><span>35°</span><span>60°+</span>";
+    } else if (studioState.choroSource !== "none" && studioState.choroResult) {
+      const cr = studioState.choroResult;
+      legendEl.style.display = "block";
+      barEl.className = "choro-swatches";
+      barEl.innerHTML = cr.colors.map((c) => `<span style="background:${c}"></span>`).join("");
+      const unitTxt = studioState.choroUnit ? ` (${studioState.choroUnit})` : "";
+      $("hmLegendTitle").textContent = `${studioState.choroTitle}${unitTxt} · ${cr.method} GVF ${(cr.gvf * 100).toFixed(0)}%`;
+      const b = cr.bounds;
+      const tickIdxs = b.length <= 5 ? b.map((_, i) => i) : [0, Math.floor(b.length / 2), b.length - 1];
+      $("hmLegendTicks").innerHTML = tickIdxs.map((idx) => `<span>${fmtCompactVal(b[idx])}</span>`).join("");
+    } else {
+      legendEl.style.display = "none";
+    }
   } else {
     $("hudCompareProj").textContent = `对照：${item.id}`;
   }
@@ -1269,7 +1467,7 @@ $("btnExportPng").addEventListener("click", () => {
   link.click();
 });
 
-// PURE MOONBIT HEADLESS SVG VECTOR MAP COMPILER EXPORT!
+// PURE MOONBIT HEADLESS PUBLICATION SVG VECTOR MAP COMPILER EXPORT!
 $("btnExportSvg").addEventListener("click", () => {
   const btn = $("btnExportSvg");
   const orig = btn.textContent;
@@ -1292,7 +1490,11 @@ $("btnExportSvg").addEventListener("click", () => {
         }),
       }));
       const themeName = studioState.theme === "light" ? "atlas" : "ocean";
-      const res = parseRes(moonproj.compile_svg_map_json(
+      const valsObj = {};
+      if (studioState.choroSource !== "none") {
+        for (const [k, v] of studioState.choroValuesByCode.entries()) valsObj[k] = v;
+      }
+      const res = parseRes(moonproj.compile_choropleth_svg_json(
         args.id,
         args.lon0,
         args.lat0,
@@ -1303,15 +1505,27 @@ $("btnExportSvg").addEventListener("click", () => {
         `moonproj — ${item.name}`,
         $("chkGraticule").checked,
         $("chkTissot").checked,
-        $("chkChina").checked ? "CHN" : "",
+        $("chkSvgScaleBar").checked,
+        $("chkSvgCompass").checked,
+        $("chkSvgNeatline").checked,
+        studioState.probeLon,
+        studioState.probeLat,
+        studioState.choroSource === "none" && $("chkChina").checked ? "CHN" : "",
+        studioState.choroMethod,
+        studioState.choroRamp,
+        studioState.choroClasses,
+        studioState.choroTitle,
+        studioState.choroUnit,
         JSON.stringify(simplified),
+        JSON.stringify(valsObj),
       ));
       if (res.ok) {
         const blob = new Blob([res.svg], { type: "image/svg+xml;charset=utf-8" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `moonproj-${item.id}-pure-moonbit.svg`;
+        const suffix = studioState.choroSource !== "none" ? "-choropleth" : "";
+        a.download = `moonproj-${item.id}${suffix}-pure-moonbit.svg`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         btn.textContent = `✓ 已导出 ${(res.bytes / 1024).toFixed(0)} KB`;
@@ -1326,6 +1540,129 @@ $("btnExportSvg").addEventListener("click", () => {
     setTimeout(() => { btn.textContent = orig; }, 1800);
   }, 20);
 });
+
+// Choropleth & CSV Controls
+$("choroSource").addEventListener("change", (e) => {
+  studioState.choroSource = e.target.value;
+  if (studioState.choroSource === "csv" && !$("csvTextInput").value.trim()) {
+    $("csvTextInput").value = SAMPLE_CSV_DATA;
+  }
+  recomputeChoropleth();
+  scheduleStudioRender(false);
+});
+$("choroMethod").addEventListener("change", (e) => {
+  studioState.choroMethod = e.target.value;
+  recomputeChoropleth();
+  scheduleStudioRender(false);
+});
+$("choroClasses").addEventListener("change", (e) => {
+  studioState.choroClasses = parseInt(e.target.value, 10) || 5;
+  recomputeChoropleth();
+  scheduleStudioRender(false);
+});
+$("choroRamp").addEventListener("change", (e) => {
+  studioState.choroRamp = e.target.value;
+  recomputeChoropleth();
+  scheduleStudioRender(false);
+});
+$("btnLoadSampleCsv").addEventListener("click", () => {
+  $("csvTextInput").value = SAMPLE_CSV_DATA;
+  recomputeChoropleth();
+  scheduleStudioRender(false);
+});
+$("btnApplyCsv").addEventListener("click", () => {
+  recomputeChoropleth();
+  scheduleStudioRender(false);
+});
+const csvDrop = $("csvDropzone");
+const csvInput = $("csvFileInput");
+csvDrop.addEventListener("click", () => csvInput.click());
+csvDrop.addEventListener("dragover", (e) => { e.preventDefault(); csvDrop.classList.add("dragover"); });
+csvDrop.addEventListener("dragleave", () => csvDrop.classList.remove("dragover"));
+csvDrop.addEventListener("drop", (e) => {
+  e.preventDefault();
+  csvDrop.classList.remove("dragover");
+  const file = e.dataTransfer?.files?.[0];
+  if (file) {
+    file.text().then((txt) => {
+      $("csvTextInput").value = txt;
+      recomputeChoropleth();
+      scheduleStudioRender(false);
+    });
+  }
+});
+csvInput.addEventListener("change", () => {
+  const file = csvInput.files?.[0];
+  if (file) {
+    file.text().then((txt) => {
+      $("csvTextInput").value = txt;
+      recomputeChoropleth();
+      scheduleStudioRender(false);
+    });
+  }
+});
+
+// Copy Reproducible MoonBit Code & Share URL Hash
+$("btnCopyMbtCode").addEventListener("click", () => {
+  const btn = $("btnCopyMbtCode");
+  const orig = btn.textContent;
+  const code = buildReproducibleMoonbitSnippet();
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code).then(() => {
+      btn.textContent = "✓ 已复制";
+      setTimeout(() => { btn.textContent = orig; }, 1400);
+    }).catch(() => {});
+  }
+});
+$("btnShareView").addEventListener("click", () => {
+  const btn = $("btnShareView");
+  const orig = btn.textContent;
+  const q = new URLSearchParams({
+    tab: "studio",
+    p: studioState.projId,
+    lo: studioState.lon0.toFixed(1),
+    la: studioState.lat0.toFixed(1),
+    g: studioState.gamma.toFixed(0),
+    th: studioState.theme,
+    cs: studioState.choroSource,
+    cm: studioState.choroMethod,
+    ck: String(studioState.choroClasses),
+    cr: studioState.choroRamp,
+  });
+  const shareUrl = `${window.location.origin}${window.location.pathname}#${q.toString()}`;
+  window.history.replaceState(null, "", `#${q.toString()}`);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(shareUrl).then(() => {
+      btn.textContent = "✓ 链接已复制";
+      setTimeout(() => { btn.textContent = orig; }, 1400);
+    }).catch(() => {});
+  }
+});
+
+// Restore URL hash state if shared link opened
+(function restoreHashState() {
+  if (!window.location.hash || window.location.hash.length < 3) return;
+  const q = new URLSearchParams(window.location.hash.slice(1));
+  if (q.get("p") && PROJECTION_CATALOG.some((x) => x.id === q.get("p"))) studioState.projId = q.get("p");
+  if (q.has("lo")) studioState.lon0 = parseFloat(q.get("lo")) || 0;
+  if (q.has("la")) studioState.lat0 = parseFloat(q.get("la")) || 0;
+  if (q.has("g")) studioState.gamma = parseFloat(q.get("g")) || 0;
+  if (q.get("th") === "light") {
+    studioState.theme = "light";
+    $("themeLight").classList.add("btn-primary");
+    $("themeDark").classList.remove("btn-primary");
+  }
+  if (q.get("cm")) { studioState.choroMethod = q.get("cm"); $("choroMethod").value = studioState.choroMethod; }
+  if (q.get("ck")) { studioState.choroClasses = parseInt(q.get("ck"), 10) || 5; $("choroClasses").value = String(studioState.choroClasses); }
+  if (q.get("cr")) { studioState.choroRamp = q.get("cr"); $("choroRamp").value = studioState.choroRamp; }
+  if (q.get("cs") && ["area", "thermal", "csv"].includes(q.get("cs"))) {
+    studioState.choroSource = q.get("cs");
+    $("choroSource").value = studioState.choroSource;
+    if (studioState.choroSource === "csv") $("csvTextInput").value = SAMPLE_CSV_DATA;
+    recomputeChoropleth();
+  }
+  if (q.get("tab") === "studio") switchTab("studio");
+})();
 
 $("btnSendToEco").addEventListener("click", () => {
   $("ecoInX").value = studioState.probeLon.toFixed(4);
@@ -1383,9 +1720,20 @@ mapCanvas.addEventListener("pointermove", (e) => {
         studioState.hoveredCountryIdx = hi;
         scheduleStudioRender(false);
       }
-      $("hudHover").textContent = hit
-        ? `${hit.feat.zh || hit.feat.name} · ${inv.lon.toFixed(2)}°, ${inv.lat.toFixed(2)}°`
-        : `海洋 · ${inv.lon.toFixed(2)}°, ${inv.lat.toFixed(2)}°`;
+      if (hit) {
+        let extra = "";
+        if (studioState.choroSource !== "none" && studioState.choroResult) {
+          const val = studioState.choroValuesByCode.get(hit.feat.code);
+          const ci = studioState.choroResult.class_indices[hit.idx];
+          if (Number.isFinite(val) && ci >= 0) {
+            const unitTxt = studioState.choroUnit ? ` ${studioState.choroUnit}` : "";
+            extra = ` · ${fmtCompactVal(val)}${unitTxt} (第 ${ci + 1}/${studioState.choroResult.num_classes} 级)`;
+          }
+        }
+        $("hudHover").textContent = `${hit.feat.zh || hit.feat.name}${extra} · ${inv.lon.toFixed(2)}°, ${inv.lat.toFixed(2)}°`;
+      } else {
+        $("hudHover").textContent = `海洋 · ${inv.lon.toFixed(2)}°, ${inv.lat.toFixed(2)}°`;
+      }
     }
   }
 });
