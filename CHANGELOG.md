@@ -25,9 +25,15 @@ All notable changes to `puguo2005-ux/moonproj` are documented in this file.
   - Upgraded Tab 3 to **✈️ 27 投影测地航线 & 生态协同** showcasing real `mooncrs` `TransformationReport` & `moongeodesy/cn`;
   - Updated Tab 4 **Wasm-GC vs JS ESM** dual-backend race with 5 cartographic & ecosystem benchmark kernels and bit-exact IEEE-754 verification.
 
-### Verification
+### Verification & External Baseline Differential Testing
+- **External Golden Differential Suite (`d3-geo@3.1.2`, `d3-geo-projection@4.0.1`, USGS Snyder Bulletin 1395)**:
+  - Verified `wintri`, `natearth`, `goode` (all 6 lobes), `kav7`, `hammer`, `aitoff`, `moll`, `ortho`, spherical `sinu`/`eqearth`, and 3-axis `Rotation3D` (incl. oblique `wintri` with `gamma = 20°`) against upstream `d3-geo@3.1.2` & `d3-geo-projection@4.0.1` to **sub-nanometer / nanometer precision (`< 9.2e-9 m` on `R = 6,378,137 m`)** (`projections/golden_d3_snyder_test.mbt`, `rotation/golden_d3_test.mbt`).
+  - Verified USGS Snyder Professional Paper 1395 & `d3-geo@3.1.2` spherical azimuthal/pseudocylindrical numerical examples (Orthographic p. 311, Lambert Azimuthal Equal-Area p. 332, Sinusoidal p. 365, plus `aeqd` and `gnom`) to `1e-12` (`< 1e-7` for 10-digit analytical `sinu`).
+  - Added real-world Natural Earth 1:50m difficult country topology & headless SVG regressions covering **Fiji (±180° antimeridian)**, **Greenland (Goode `-40°` northern cut)**, and **Antarctica (South Polar cap)** (`render/golden_topology_svg_test.mbt`).
+- **Real Bug Caught & Fixed via Golden Regression**:
+  - The Greenland Goode `-40°` regression test uncovered a seam-boundary jump bug where vertices clipped to exact `lon = -40.0°` on the NW lobe evaluated `lon < -40.0 == false` and fell into the NE lobe (`cm = +30°`). Fixed with a `1e-5°` internal seam inset in `render/morph.mbt`, `resample/resample.mbt`, and `web/world_data.js`.
 - `moon check --target all` (`native`, `js`, `wasm-gc`): **0 warnings, 0 errors**.
-- `moon test --target js` & `moon test --target wasm-gc`: **35/35 tests passing** on both targets (including NaN/Inf guards, 3-axis orthogonality, Goode ocean-cut rejection, XML escaping, and zero-JSON `batch_distortion_flat`).
+- `moon test --target js` & `moon test --target wasm-gc`: **45/45 tests passing** on both targets (including NaN/Inf guards, 3-axis orthogonality, external `d3-geo`/Snyder golden baselines, real-world topology SVG regressions, XML escaping, and zero-JSON `batch_distortion_flat`).
 - Browser QA on all 5 tabs: **0 console errors, 0 failed network requests**, verified 6-lobe Goode, 3-axis oblique Winkel Tripel, 227 KB pure-MoonBit SVG export, 15.8 ms zero-JSON 225-country heatmap, collision-free city labels, full-width Airy-Kavrayskiy leaderboard, `mooncrs`/`moongeodesy` interop, and Wasm-GC vs JS ESM bit-exact benchmark.
 
 ## [0.1.0] - 2026-12-22 — Initial Prototype

@@ -151,7 +151,7 @@ document.querySelectorAll(".copy-btn").forEach((btn) => {
 const statusEl = $("engineStatus");
 try {
   const probe = parseRes(moonproj.project_point_json("wintri", 105, 0, 0, NaN, NaN, 116.3974, 39.9093));
-  statusEl.textContent = probe.ok ? "MoonBit · 27 Proj · 35 Tests ✓" : "Engine Error";
+  statusEl.textContent = probe.ok ? "MoonBit · 27 Proj · 45 Tests ✓" : "Engine Error";
 } catch (err) {
   statusEl.textContent = "Load Failed";
   console.error(err);

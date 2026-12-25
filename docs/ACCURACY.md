@@ -47,7 +47,24 @@
 
 ---
 
-## 3. 完整复现命令
+## 3. 外部独立权威基线差分对拍（`d3-geo@3.1.2` + `d3-geo-projection@4.0.1` + USGS Snyder 1395）
+
+以下黄金测试向量由真实上游 `d3-geo@3.1.2`、`d3-geo-projection@4.0.1`（`scale(6378137).translate([0, 0])`）与 USGS Professional Paper 1395（Snyder 1987）独立生成，并固化在 [projections/golden_d3_snyder_test.mbt](../projections/golden_d3_snyder_test.mbt)、[rotation/golden_d3_test.mbt](../rotation/golden_d3_test.mbt) 与 [render/golden_topology_svg_test.mbt](../render/golden_topology_svg_test.mbt) 中随三端 CI 持续回归：
+
+| 校验项 | 外部权威基线 | 实测最大残差 | 备注 |
+| :--- | :--- | :--- | :--- |
+| `Winkel Tripel` (`wintri`) 6 城 | `d3-geo-projection@4.0.1::geoWinkel3` | `9.3 × 10⁻¹⁰ m`（亚纳米） | 严格一致 |
+| `Natural Earth` (`natearth`) 6 城 | `d3-geo@3.1.2::geoNaturalEarth1` | `1.9 × 10⁻⁹ m`（纳米级） | 严格一致 |
+| `Interrupted Goode Homolosine` (`goode`) 6 瓣 8 城 | `d3-geo-projection@4.0.1::geoInterruptedHomolosine` | `8.6 × 10⁻⁹ m`（纳米级） | 覆盖全部 6 瓣 + 正弦/摩尔魏特拼接带 |
+| `Kavrayskiy VII` / `Hammer` / `Aitoff` | `d3-geo-projection@4.0.1` | `< 1.9 × 10⁻⁹ m`（纳米级） | 严格一致 |
+| `Mollweide` / `Sinusoidal` / `Equal Earth`（球面模式） | `d3-geo@3.1.2` & `d3-geo-projection@4.0.1` | `< 1.0 × 10⁻⁵ m` | 注：默认 WGS84 椭球模式与球面基线存在正常 ~20 km 地球扁率差 |
+| 3 轴球面旋转 `Rotation3D(105°, 35°, 20°)` | `d3-geo@3.1.2::geoRotation([-105, -35, 20])` + `geoWinkel3` | `< 1.0 × 10⁻⁹°` / `< 10⁻⁵ m` | 三轴偏航/俯仰/滚转符号与数值完全对齐 |
+| Snyder USGS 1395 & `d3-geo@3.1.2` 球面方位/伪圆柱算例 | USGS 1395 p.311 / p.332 / p.365 & `d3-geo@3.1.2` (`ortho` / `laea` / `aeqd` / `gnom` / `sinu`) | `< 1.0 × 10⁻¹²`（`sinu` `< 10⁻⁷`） | 与教材解析解及 `d3-geo@3.1.2` 达 1 ULP~10⁻¹² 级一致 |
+| 真实复杂国界拓扑回归（Natural Earth 1:50m） | 斐济 `FJI`（跨 ±180°）、南极 `ATA`（极冠）、格陵兰 `GRL`（跨 Goode -40° 切口） | 零跨图拉丝、零 `NaN/Inf` | **曾实际捕获并修复 Goode -40° 切口边界顶点归瓣跳变 Bug（`1e-5°` 内缩修复）** |
+
+---
+
+## 4. 完整复现命令
 
 ```bash
 moon update

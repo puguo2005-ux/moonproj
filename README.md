@@ -132,7 +132,7 @@ fn main {
 moon update
 moon check --target all
 
-# 运行单元测试（JS & Wasm-GC，35/35 通过）
+# 运行单元测试（JS & Wasm-GC，45/45 通过，含 d3-geo / Snyder 外部基线对拍与真实国界拓扑回归）
 moon test --target js
 moon test --target wasm-gc
 

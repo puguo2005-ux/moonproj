@@ -98,13 +98,15 @@ fn project_rotated_deg(
 
 ///|
 /// Goode Homolosine 6-lobe definitions `(lon_min, lon_max, lat_min, lat_max)`.
+/// Inset by 1e-5 deg on internal interruption seams so clipped boundary vertices
+/// strictly evaluate inside their assigned lobe without jumping across cuts!
 let goode_lobes : Array[(Double, Double, Double, Double)] = [
-  (-179.9, -40.0, 0.0, 89.2),
-  (-40.0, 179.9, 0.0, 89.2),
-  (-179.9, -100.0, -89.2, 0.0),
-  (-100.0, -20.0, -89.2, 0.0),
-  (-20.0, 80.0, -89.2, 0.0),
-  (80.0, 179.9, -89.2, 0.0),
+  (-179.9, -40.00001, 0.00001, 89.2),
+  (-39.99999, 179.9, 0.00001, 89.2),
+  (-179.9, -100.00001, -89.2, -0.00001),
+  (-99.99999, -20.00001, -89.2, -0.00001),
+  (-19.99999, 79.99999, -89.2, -0.00001),
+  (80.00001, 179.9, -89.2, -0.00001),
 ]
 
 ///|
