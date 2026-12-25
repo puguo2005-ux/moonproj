@@ -37,7 +37,7 @@
 | [`wuhaiting321/mooncrs@0.1.0`](https://mooncakes.io/docs/wuhaiting321/mooncrs) | EPSG / WKT1 / WKT2 / PROJ 解析、Helmert/NTv2 基准变换与 `TransformationReport` | **`moon.mod` 真实依赖复用**：`interop/` 直接调用 `@crs.parse` 与 `@crs.transform_report` 接入工程数据 |
 | [`ChrisTu117/moongeodesy@0.2.5`](https://mooncakes.io/docs/ChrisTu117/moongeodesy) | Karney 椭球测地线/恒向线、椭球多边形面积、UTM/MGRS 与中国偏移 `cn` | **`moon.mod` 真实依赖复用**：`interop/` 直接调用 `@geodesic` 与 `@cn` 提供航线、等距圈、国土面积与偏移转换 |
 | `t-ujiie-g/proj` / `t-ujiie-g/mbtmap` / `totto2727/geo` | `proj4js` 工程移植 / npm 地图封装 / 2D 平面几何 | **定位零重合**：均不涉及 3 轴球面旋转、球面/反子午线/6 瓣裁剪、自适应大圆重采样、Airy-Kavrayskiy 畸变选型或纯 MoonBit 无头地理 SVG 编译 |
-| **`puguo2005-ux/moonproj`（本项目）** | **16+ 工程库缺失的专题/中断世界投影（共 27 投影统一管线）、3 轴球面旋转、球面/反子午线/6 瓣裁剪、自适应大圆重采样、Tissot & Airy-Kavrayskiy 自动选型、无头纯 MoonBit SVG 编译** | **100% 独有制图核心**（常规圆锥/方位投影仅作为统一 `CartoProjection` 管线与畸变榜单对照项，不替代 `mooncrs` 工程 CRS 转换），零 DOM / 零 C FFI |
+| **`puguo2005-ux/moonproj`（本项目）** | **18+ 工程库缺失的全球海洋/专题/中断投影（共 29 投影统一管线）、3 轴球面旋转、球面/带孔/反子午线/6 瓣裁剪、自适应大圆重采样、Tissot/Auto-Cartographer 畸变寻优、Fisher-Jenks 专题分级与无头出版级 SVG 编译** | **100% 独有制图核心**（常规圆锥/方位投影仅作为统一 `CartoProjection` 管线与畸变榜单对照项，不替代 `mooncrs` 工程 CRS 转换），零 DOM / 零 C FFI |
 
 ---
 
@@ -63,9 +63,9 @@
 - **无头纯 MoonBit 出版级 SVG 矢量地图编译器（`render/svg.mbt`）**：零 DOM 依赖，直接编译输出含海洋/六瓣底图、经纬网、专题分级填色、**动态地面真实比例尺**、**带子午线收敛角 `γ` 偏转的真北指北针**、**经纬网图廓刻度（Neatline）**、**分段色阶图例（含 GVF）**与 Tissot 层的独立 `.svg` 地图文件（支持 `DarkOcean` / `ClassicAtlas` / `Blueprint` 3 套主题）。
 - **在线 5 大全屏 WebGIS 工作台（`web/`）**：
   1. 🌍 **3D 地球仪**：1:50m 全球 225 国 60 FPS 惯性旋转、城市标注防重叠避让与点击调用 `moongeodesy` 实算国土椭球面积；
-  2. 🗺️ **27 投影实验室**：支持 3 轴滚转角 `gamma`、6 瓣 Goode 一键视图、**拖入/粘贴 CSV 或内置数据实时跑 MoonBit Fisher-Jenks 专题分级填色**、零 JSON 225 国畸变热力图、双投影对比、**一键导出带比例尺与 `γ` 指北针的纯 MoonBit 出版级 `.svg`**，以及 **一键复制可复现 MoonBit 代码 / URL 状态分享**；
-  3. 📊 **Airy-Kavrayskiy 畸变审计选型**：实时积分 21 投影排行榜 + 面积/角度 Pareto 散点图 + 一键套用最优投影与标准纬线；
-  4. ✈️ **27 投影测地航线 & 生态协同**：实时演示 `ChrisTu117/moongeodesy` 测地/恒向航线与偏移转换、`wuhaiting321/mooncrs` 官方 `TransformationReport`；
+  2. 🗺️ **29 投影实验室**：支持 3 轴滚转角 `gamma`、**🌊 海洋 Spilhaus** 与 **🍊 六瓣 Goode** 一键视图、**拖入/粘贴 CSV 或内置数据实时跑 MoonBit Fisher-Jenks 专题分级填色**、零 JSON 225 国畸变热力图、双投影对比、**一键导出带比例尺与 `γ` 指北针的纯 MoonBit 出版级 `.svg`**，以及 **一键复制可复现 MoonBit 代码 / URL 状态分享**；
+  3. 📊 **Airy-Kavrayskiy 畸变审计选型 & Auto-Cartographer**：实时积分 21 投影排行榜 + Pareto 散点图 + **倾斜研究区多边形掩膜斜轴自动寻优**；
+  4. ✈️ **29 投影测地航线 & 生态协同**：实时演示 `ChrisTu117/moongeodesy` 测地/恒向航线与偏移转换、`wuhaiting321/mooncrs` 官方 `TransformationReport`；
   5. ⚡ **Wasm-GC vs JS ESM 同台竞速**：零导入 `moonproj.wasm` 与 `moonproj.js` 实时吞吐量对比与 IEEE-754 Bit-Exact 校验。
 
 ---
@@ -78,7 +78,7 @@ moonproj/
 ├── rotation/     # 3 轴球面欧拉旋转 (Rotation3D: yaw λ / pitch φ / roll γ)
 ├── clip/         # 球面小圆地平线裁剪、反子午线 ±180° 拓扑劈裂、南极极冠与 Goode 6 瓣裁剪
 ├── resample/     # 自适应大圆曲线重采样 + 经纬网/球面外框/6 瓣轮廓生成器
-├── projections/  # 27 种制图投影（含 16+ 专题/中断族）+ 3 轴旋转 CartoProjection
+├── projections/  # 29 种制图投影（含 18+ 海洋/专题/中断族）+ 3 轴旋转 CartoProjection
 ├── distortion/   # Tissot 畸变椭圆 + cos(φ) 加权 Airy-Kavrayskiy 区域自动审计与排序
 ├── render/       # 无头纯 MoonBit SVG 矢量地图编译器 + 同步平滑形变插值 (morph)
 ├── interop/      # 真实生态桥接层：复用 wuhaiting321/mooncrs 与 ChrisTu117/moongeodesy

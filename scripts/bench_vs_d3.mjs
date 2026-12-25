@@ -198,11 +198,11 @@ for (const c of batchCases) {
 // 3. Built-in dual-backend kernels: moonproj JS ESM vs zero-import Wasm-GC (IEEE-754 Bit-Exact!)
 console.log("\n=== moonproj Internal Dual-Backend Race (JS ESM vs Zero-Import Wasm-GC) ===");
 const kernelNames = [
-  "K0: 3-Axis Oblique Winkel Tripel (40k pts)",
-  "K1: 6-Lobe Interrupted Goode (40k pts)",
-  "K2: Spherical Rotation + Horizon Clip (12k)",
-  "K3: Regional Airy-Kavrayskiy Integral (1.5k)",
-  "K4: Ecosystem mooncrs + moongeodesy (8k)",
+  "K0: Thematic Forward (wintri + natearth, 40k)",
+  "K1: 3-Axis Rotation + Horizon Clip (40k/10)",
+  "K2: 6-Lobe Interrupted Goode Fwd + Inv (12k)",
+  "K3: Tissot & Airy-Kavrayskiy Jacobian (1.5k/4)",
+  "K4: Karney Geodesic Route via moongeodesy (8k/4)",
 ];
 const kernelIters = [40000, 40000, 12000, 1500, 8000];
 console.log("| Kernel | moonproj (Wasm-GC) | moonproj (JS ESM) | Speedup (JS/Wasm) | Bit-Exact |");

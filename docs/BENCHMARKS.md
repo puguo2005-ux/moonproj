@@ -32,17 +32,17 @@
 
 在同一份纯 MoonBit 源码分别编译为 `wasm-gc` 与 `js` 产物，执行 `web_api::benchmark_case` 5 组内核并校验 IEEE-754 累加和：
 
-| 内核负载 | `moonproj` (Wasm-GC) | `moonproj` (JS ESM) | 速度比 (`JS / Wasm`) | 数值校验 |
+| 内核负载（`web_api::benchmark_case`） | `moonproj` (Wasm-GC) | `moonproj` (JS ESM) | 速度比 (`JS / Wasm`) | 数值校验 |
 | :--- | ---: | ---: | ---: | :---: |
-| K0: 3 轴斜轴 Winkel Tripel (40k pts) | `4.78 ms` | `2.97 ms` | `0.62×` | Bit-Exact (`YES`) |
-| K1: 6 瓣中断 Goode (40k pts) | `3.32 ms` | `2.31 ms` | `0.69×` | Bit-Exact (`YES`) |
-| K2: 3 轴球面旋转 + 小圆视界裁剪 (12k) | `2.15 ms` | `1.58 ms` | `0.73×` | Bit-Exact (`YES`) |
-| K3: 区域 Airy-Kavrayskiy 畸变积分 (1.5k) | `0.52 ms` | `0.53 ms` | **`1.01×`** | `4.96e-9`（libm 末位差异） |
-| K4: 跨库协同 `mooncrs` + `moongeodesy` (8k) | **`28.34 ms`** | `44.67 ms` | **`1.58×`** | Bit-Exact (`YES`) |
+| K0: Thematic Forward (`wintri` + `natearth`, 40k) | `4.78 ms` | `2.97 ms` | `0.62×` | Bit-Exact (`YES`) |
+| K1: 3-Axis Rotation + Horizon Clip (`40k / 10`) | `3.32 ms` | `2.31 ms` | `0.69×` | Bit-Exact (`YES`) |
+| K2: 6-Lobe Interrupted Goode Fwd + Inv (`12k`) | `2.15 ms` | `1.58 ms` | `0.73×` | Bit-Exact (`YES`) |
+| K3: Tissot & Airy-Kavrayskiy Jacobian (`1.5k / 4`) | `0.52 ms` | `0.53 ms` | **`1.01×`** | `4.96e-9`（libm 末位差异） |
+| K4: Karney Geodesic Route via `moongeodesy` (`8k / 4`) | **`28.34 ms`** | `44.67 ms` | **`1.58×`** | Bit-Exact (`YES`) |
 
 ### 诚实的性能特征解读
 1. **为何 K0–K2 在 Node.js V8 下 JS ESM 更快**：纯三角函数密集内核（`sin/cos/acos`）中，V8 TurboFan 对 JS `Math.*` 具备内联指令优化，而当前零导入 Wasm-GC 调用纯 Wasm 侧软件 `libm` 三角函数；
-2. **为何 K4 在 Wasm-GC 下反超 `1.58×`**：当进入对象/结构体分配、分支调度和跨库复合管线（`mooncrs` + `moongeodesy` 测地迭代）时，Wasm-GC 的静态强类型结构体布局与确定性数值路径显著优于动态 JS 对象，实测提速 **`1.58×`** 且校验和 Bit-Exact 一致；
+2. **为何 K4 在 Wasm-GC 下反超 `1.58×`**：当进入结构体分配、深层迭代循环与跨库大地测量管线（`ChrisTu117/moongeodesy` Karney 椭球测地反算）时，Wasm-GC 的静态强类型结构体布局与确定性数值路径显著优于动态 JS 对象，实测提速 **`1.58×`** 且校验和 Bit-Exact 一致；
 3. **与 `d3-geo` 对比优势来源**：`moonproj` 的 `FixedArray[Double]` 扁平批量接口省去了每点创建 `[x, y]` 临时小数组与闭包链调度的 GC 开销，使纯 MoonBit 编译出的 JS ESM 在全部 5 项专题/斜轴批量投影上稳定领先原生手写 JS 的 `d3-geo` / `d3-geo-projection`（`1.04×–1.11×`）。
 
 ---

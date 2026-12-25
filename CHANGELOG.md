@@ -23,7 +23,7 @@ All notable changes to `puguo2005-ux/moonproj` are documented in this file.
 - **Upgraded 5-Tab Full-Viewport WebGIS Cartography Studio (`web/`)**:
   - Added 6 new projections, 3-axis `gamma` roll slider, one-click `🍊 六瓣 Goode` & `🌀 斜轴 25°` presets, **CSV drag/drop & built-in thematic choropleth studio (powered by pure-MoonBit Fisher-Jenks DP)**, **`📐 纯MoonBit SVG` publication-grade export (scale bar + `γ` compass + neatline + stepped legend)**, and **one-click reproducible MoonBit code copy & URL hash sharing** in Tab 1;
   - Replaced duplicated format panel with the new **📊 Airy-Kavrayskiy 畸变审计选型** tab (live 21-projection leaderboard + Pareto scatter chart + one-click apply);
-  - Upgraded Tab 3 to **✈️ 27 投影测地航线 & 生态协同** showcasing real `mooncrs` `TransformationReport` & `moongeodesy/cn`;
+  - Upgraded Tab 3 to **✈️ 29 投影测地航线 & 生态协同** showcasing real `mooncrs` `TransformationReport` & `moongeodesy/cn`;
   - Updated Tab 4 **Wasm-GC vs JS ESM** dual-backend race with 5 cartographic & ecosystem benchmark kernels and bit-exact IEEE-754 verification.
 
 ### Verification & External Baseline Differential Testing

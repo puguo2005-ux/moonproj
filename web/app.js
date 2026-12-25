@@ -1,4 +1,4 @@
-import * as moonproj from "./vendor/moonproj.js?v=20261225v6";
+import * as moonproj from "./vendor/moonproj.js?v=20261225v7";
 import {
   NE_FEATURES,
   NE_CENTROIDS_FLAT,
@@ -12,7 +12,7 @@ import {
   prepareCustomRingsForProjection,
   findCountryAtLonLat,
   getAnalyticalBounds,
-} from "./world_data.js?v=20261225v6";
+} from "./world_data.js?v=20261225v7";
 
 // ==================== HELPERS & PRECOMPUTED GEOMETRY ====================
 const $ = (id) => document.getElementById(id);
@@ -276,7 +276,7 @@ function drawFlatPolys(ctx, flatGroup, toScreen, strokeStyle, fillStyle, lineWid
   }
 }
 
-function drawOwnedPolys(ctx, flatGroup, owners, toScreen, colorForOwner, strokeStyle, lineWidth, maxJumpPx) {
+function drawOwnedPolys(ctx, flatGroup, owners, toScreen, colorForOwner, strokeStyle, lineWidth, maxJumpPx, skipFillOnJump = false) {
   if (!flatGroup || !flatGroup.lens) return;
   const arr = flatGroup.out;
   const lens = flatGroup.lens;
@@ -288,24 +288,30 @@ function drawOwnedPolys(ctx, flatGroup, owners, toScreen, colorForOwner, strokeS
     const fill = colorForOwner(owners[p]);
     ctx.beginPath();
     let started = false;
+    let jumped = false;
     let prevSx = 0, prevSy = 0;
     for (let i = 0; i < len; i++) {
       const x = arr[offset], y = arr[offset + 1];
       offset += 2;
-      if (!Number.isFinite(x) || !Number.isFinite(y)) { started = false; continue; }
+      if (!Number.isFinite(x) || !Number.isFinite(y)) { started = false; jumped = true; continue; }
       const [sx, sy] = toScreen(x, y);
-      if (!started || (maxJumpPx && Math.hypot(sx - prevSx, sy - prevSy) > maxJumpPx)) {
+      if (!started) {
         ctx.moveTo(sx, sy);
         started = true;
+      } else if (maxJumpPx && Math.hypot(sx - prevSx, sy - prevSy) > maxJumpPx) {
+        ctx.moveTo(sx, sy);
+        jumped = true;
       } else {
         ctx.lineTo(sx, sy);
       }
       prevSx = sx;
       prevSy = sy;
     }
-    ctx.closePath();
-    ctx.fillStyle = fill;
-    ctx.fill();
+    if (!skipFillOnJump || !jumped) {
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
     ctx.stroke();
   }
 }
@@ -736,7 +742,7 @@ $("btnHeroExportPng").addEventListener("click", () => {
   link.click();
 });
 
-// ==================== TAB 1: 27-PROJECTION & 3-AXIS STUDIO ====================
+// ==================== TAB 1: 29-PROJECTION & 3-AXIS STUDIO ====================
 const studioState = {
   projId: "wintri",
   compareProjId: "goode",
@@ -1044,10 +1050,11 @@ function renderMapOnCanvas(canvas, item, isPrimary) {
   const cx = w * 0.5 + studioState.panX;
   const cy = h * 0.5 + studioState.panY;
   const toScreen = (x, y) => [cx + (x - midX) * scale, cy - (y - midY) * scale];
-  const maxJumpPx = Math.max(w, h) * 0.42;
+  const maxJumpPx = item.id === "spilhaus" ? Math.min(w, h) * 0.22 : Math.max(w, h) * 0.42;
 
   if (isPrimary) {
     studioState.lastView = { cx, cy, midX, midY, scale, args, item };
+    $("primaryCanvasWrap").classList.toggle("theme-light", !isDark);
   }
 
   // Ocean backdrop (sphere / 6-lobe Goode / global outline)
@@ -1142,6 +1149,7 @@ function renderMapOnCanvas(canvas, item, isPrimary) {
     th.landStroke,
     0.65,
     maxJumpPx,
+    item.id === "spilhaus",
   );
 
   // China crisp outline
@@ -1259,7 +1267,7 @@ function renderMapOnCanvas(canvas, item, isPrimary) {
     $("hudProj").textContent = `${item.id} · λ=${args.lon0.toFixed(0)}° φ=${args.lat0.toFixed(0)}° γ=${args.gamma.toFixed(0)}°`;
     $("hudRenderMs").textContent = `1:50m · 225 国 · ${dt} ms`;
     const legendEl = $("heatmapLegend");
-    const barEl = legendEl.querySelector(".hm-bar");
+    const barEl = $("hmLegendBar");
     if (hmMode !== "none") {
       legendEl.style.display = "block";
       barEl.className = "hm-bar";
@@ -1964,15 +1972,28 @@ function drawAuditScatter() {
       ctx.strokeStyle = idx === 0 ? "#ffffff" : "rgba(15,23,42,0.85)";
       ctx.lineWidth = idx === 0 ? 2 : 1;
       ctx.stroke();
+      const lx = Math.min(padL + pw - 58, sx + 9);
       let ly = sy + 3;
-      for (const py of placedLabels) {
-        if (Math.abs(ly - py) < 13) ly = py - 13;
+      let guard = 0;
+      while (guard < 12 && placedLabels.some((p) => Math.abs(lx - p.x) < 56 && Math.abs(ly - p.y) < 13.5)) {
+        ly -= 13.5;
+        guard++;
       }
-      ly = Math.max(padT + 10, Math.min(padT + ph - 6, ly));
-      placedLabels.push(ly);
+      ly = Math.max(padT + 11, Math.min(padT + ph - 6, ly));
+      placedLabels.push({ x: lx, y: ly });
+      if (Math.abs(ly - sy) > 8) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(148,163,184,0.45)";
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(lx - 2, ly - 3);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.fillStyle = idx === 0 ? "#ffffff" : "#cbd5e1";
       ctx.font = idx === 0 ? "700 11px system-ui, sans-serif" : "10px system-ui, sans-serif";
-      ctx.fillText(`#${r.rank} ${r.proj_id}`, sx + 8, ly);
+      ctx.fillText(`#${r.rank} ${r.proj_id}`, lx, ly);
     }
   });
 }
@@ -1991,7 +2012,7 @@ document.querySelectorAll(".audit-region-btn").forEach((btn) => {
 $("btnRunAudit").addEventListener("click", runDistortionAudit);
 $("auditPriority").addEventListener("change", runDistortionAudit);
 
-// ==================== TAB 3A: 27-PROJECTION MORPHING GEODESIC ROUTE PLANNER ====================
+// ==================== TAB 3A: 29-PROJECTION MORPHING GEODESIC ROUTE PLANNER ====================
 const routeCrossFade = createCrossFadeController();
 let routeClickTarget = "A";
 let lastRouteView = null;
@@ -2238,7 +2259,7 @@ const BENCH_CASES = [
 async function initWasmBackend() {
   const badge = $("wasmEngineBadge");
   try {
-    const wRes = await fetch("./vendor/moonproj.wasm?v=20261224v5");
+    const wRes = await fetch("./vendor/moonproj.wasm?v=20261225v7");
     const buf = await wRes.arrayBuffer();
     wasmBundleBytes = buf.byteLength;
     jsBundleBytes = 1604400;
@@ -2352,9 +2373,11 @@ async function runBrowserBenchmark() {
 
       const fmtOps = (v) => v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : `${(v / 1e3).toFixed(0)}k`;
       lblW.textContent = r.wasmOps > 0 ? `Wasm-GC ${fmtOps(r.wasmOps)} ${r.unit} (${r.wasmMs.toFixed(1)} ms)` : "Wasm-GC N/A";
-      lblW.style.left = `calc(${Math.min(wPct, 66).toFixed(1)}% + 8px)`;
+      if (wPct > 55) { lblW.style.left = "auto"; lblW.style.right = "10px"; }
+      else { lblW.style.right = "auto"; lblW.style.left = `calc(${wPct.toFixed(1)}% + 8px)`; }
       lblJ.textContent = `JS ESM ${fmtOps(r.jsOps)} ${r.unit} (${r.jsMs.toFixed(1)} ms)`;
-      lblJ.style.left = `calc(${Math.min(jPct, 66).toFixed(1)}% + 8px)`;
+      if (jPct > 55) { lblJ.style.left = "auto"; lblJ.style.right = "10px"; }
+      else { lblJ.style.right = "auto"; lblJ.style.left = `calc(${jPct.toFixed(1)}% + 8px)`; }
 
       const spd = $(`bSpd-${r.id}`);
       if (r.wasmOps > 0) {

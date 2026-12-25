@@ -1041,6 +1041,12 @@ function clipRing3AxisRotated(meta, lon0, lat0, gamma, minLat, maxLat, limitDLon
 
 function clipMetasForProjection(metas, projId, lon0, lat0, conicSign = 1, gamma = 0) {
   const out = [];
+  if (projId === "spilhaus") {
+    for (const meta of metas) {
+      if (meta.clean && meta.clean.length >= 3) out.push(meta.clean);
+    }
+    return out;
+  }
   if (projId === "goode") {
     for (const meta of metas) {
       const pieces = clipRingGoodeLobes(meta, lon0);
@@ -1096,8 +1102,10 @@ function clipMetasWithOwners(metas, projId, lon0, lat0, conicSign = 1, gamma = 0
   const owners = [];
   if (projId === "spilhaus") {
     for (const meta of metas) {
-      polys.push(meta.pts);
-      owners.push(meta.ownerIdx ?? -1);
+      if (meta.clean && meta.clean.length >= 3) {
+        polys.push(meta.clean);
+        owners.push(meta.ownerIdx ?? -1);
+      }
     }
     return { polys, owners };
   }
@@ -1197,7 +1205,7 @@ export function prepareCustomRingsForProjection(rawRings, projId, lon0, lat0, co
   return clipMetasForProjection(metas, projId, lon0, lat0, conicSign, gamma);
 }
 
-// Compute 100% lon_0-invariant analytical viewport bounds for every one of the 27 projections.
+// Compute 100% lon_0-invariant analytical viewport bounds for every one of the 29 projections.
 export function getAnalyticalBounds(item, spec, lon0, conicSign, projectFlatFn) {
   const R = 6378137.0;
   switch (item.id) {

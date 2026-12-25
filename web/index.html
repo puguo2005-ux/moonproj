@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>moonproj — Pure MoonBit Cartography, 3-Axis Projection &amp; SVG Studio</title>
-  <link rel="stylesheet" href="./styles.css?v=20261225v6" />
+  <link rel="stylesheet" href="./styles.css?v=20261225v7" />
 </head>
 <body class="viewport-locked">
   <header class="topbar">
@@ -37,13 +37,13 @@
         <canvas id="heroCanvas" height="680"></canvas>
 
         <div class="hero-brand-overlay">
-          <div class="hero-badge">✦ Pure MoonBit Cartography · 27 Projections · Zero-Overlap</div>
+          <div class="hero-badge">✦ Pure MoonBit Cartography · 29 Projections · Zero-Overlap</div>
           <h1 class="hero-title">全栈纯 MoonBit<br/>地图制图与投影引擎</h1>
           <p class="hero-desc">
-            专注 MoonBit 生态空白领域：<strong>27 种专题/折中/中断投影</strong>、<strong>3 轴球面旋转</strong>、球面/六瓣裁剪、<strong>Airy-Kavrayskiy 畸变自动选型</strong>与<strong>无头纯 MoonBit SVG 编译器</strong>，并直接复用 <code>mooncrs</code> 与 <code>moongeodesy</code>。
+            专注 MoonBit 生态空白领域：<strong>29 种海洋/专题/折中/中断投影</strong>、<strong>3 轴球面旋转</strong>、球面/带孔/六瓣裁剪、<strong>Auto-Cartographer 畸变寻优</strong>、<strong>Fisher-Jenks 专题分级</strong>与<strong>无头出版级 SVG 编译器</strong>，并直接复用 <code>mooncrs</code> 与 <code>moongeodesy</code>。
           </p>
           <div class="hero-cta-row">
-            <button class="hero-cta" id="btnHeroExplore">打开 27 投影实验室 →</button>
+            <button class="hero-cta" id="btnHeroExplore">打开 29 投影实验室 →</button>
             <button class="hero-cta-ghost" id="btnHeroAudit">📊 畸变审计选型</button>
           </div>
         </div>
@@ -61,7 +61,7 @@
             <div><div class="hc-stat-k">1:50m 轮廓周长</div><div class="hc-stat-v" id="heroCountryPerim" style="color:var(--cyan)">--</div></div>
           </div>
           <div style="display:flex;gap:6px;">
-            <button class="btn btn-primary" id="btnHeroToStudio" style="flex:1;padding:6px 8px;font-size:11.5px;">🗺️ 27 投影查看</button>
+            <button class="btn btn-primary" id="btnHeroToStudio" style="flex:1;padding:6px 8px;font-size:11.5px;">🗺️ 29 投影查看</button>
             <button class="btn" id="btnHeroExportPng" style="padding:6px 9px;font-size:11.5px;" title="导出 2x 高清 3D 地球海报">📷</button>
           </div>
         </div>
@@ -82,7 +82,7 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 1: 27-PROJECTION & 3-AXIS CARTOGRAPHY STUDIO ==================== -->
+    <!-- ==================== TAB 1: 29-PROJECTION & 3-AXIS CARTOGRAPHY STUDIO ==================== -->
     <section id="tab-studio" class="tab-panel">
       <div class="studio-grid" id="studioGrid">
         <aside class="card studio-sidebar">
@@ -277,7 +277,7 @@
               </div>
               <div class="heatmap-legend" id="heatmapLegend" style="display:none;">
                 <div class="hm-title" id="hmLegendTitle">面积变形热力图 |log₂(s)|</div>
-                <div class="hm-bar"></div>
+                <div class="hm-bar" id="hmLegendBar"></div>
                 <div class="hm-ticks" id="hmLegendTicks">
                   <span>1.0×</span><span>1.5×</span><span>2.5×</span><span>5×+</span>
                 </div>
@@ -450,21 +450,21 @@
     <!-- ==================== TAB 3: GEODESIC ROUTES & ECOSYSTEM INTEROP ==================== -->
     <section id="tab-ecosystem" class="tab-panel main-centered">
       <div class="subtab-bar" role="tablist">
-        <button class="subtab-btn active" data-eco="route">✈️ 27 投影测地航线规划 (复用 moongeodesy)</button>
+        <button class="subtab-btn active" data-eco="route">✈️ 29 投影测地航线规划 (复用 moongeodesy)</button>
         <button class="subtab-btn" data-eco="interop">🔗 生态协同工作台 (mooncrs 精度报告 + moongeodesy/cn)</button>
       </div>
 
-      <!-- Sub-Pane A: 27-Projection Morphing Geodesic Route Planner -->
+      <!-- Sub-Pane A: 29-Projection Morphing Geodesic Route Planner -->
       <div class="rt-pane active" id="eco-pane-route">
         <div class="card route-card">
           <h2 class="card-title">
-            <span>椭球测地线 (Karney via moongeodesy) vs 恒向线 (Rhumb) · 27 投影平滑形变</span>
+            <span>椭球测地线 (Karney via moongeodesy) vs 恒向线 (Rhumb) · 29 投影平滑形变</span>
             <div class="btn-row">
               <button class="btn route-preset" data-r="bj-ny">北京 → 纽约</button>
               <button class="btn route-preset" data-r="bj-lon">北京 → 伦敦</button>
               <button class="btn route-preset" data-r="sh-la">上海 → 洛杉矶</button>
               <button class="btn route-preset" data-r="syd-scl">悉尼 → 圣地亚哥</button>
-              <select id="routeMapProj" style="width:auto;max-width:290px;" title="在 27 种地图投影与航线视角间平滑形变切换"></select>
+              <select id="routeMapProj" style="width:240px;max-width:240px;text-overflow:ellipsis;" title="在 29 种地图投影与航线视角间平滑形变切换"></select>
             </div>
           </h2>
 
@@ -632,6 +632,6 @@
     </section>
   </main>
 
-  <script type="module" src="./app.js?v=20261225v6"></script>
+  <script type="module" src="./app.js?v=20261225v7"></script>
 </body>
 </html>
