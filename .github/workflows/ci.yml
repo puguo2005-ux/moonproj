@@ -30,11 +30,19 @@ jobs:
       - name: Update Mooncakes Registry Index
         run: moon update
 
-      - name: Type Check (${{ matrix.target }})
-        run: moon check --target ${{ matrix.target }}
+      - name: Format Check
+        run: |
+          moon fmt
+          git diff --exit-code
+
+      - name: Type Check with --deny-warn (${{ matrix.target }})
+        run: moon check --target ${{ matrix.target }} --deny-warn
 
       - name: Build (${{ matrix.target }})
         run: moon build --target ${{ matrix.target }}
 
       - name: Run Tests (${{ matrix.target }})
         run: moon test --target ${{ matrix.target }}
+
+      - name: Run Release Tests (${{ matrix.target }})
+        run: moon test --target ${{ matrix.target }} --release
