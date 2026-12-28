@@ -3,6 +3,7 @@
 > **Pure MoonBit Cartographic Projection, 3-Axis Spherical Rotation, Spherical/Antimeridian/6-Lobe Clipping, Adaptive Great-Circle Resampling, Tissot/Airy-Kavrayskiy Distortion Auditing & Headless SVG Vector Map Rendering Engine** (`native` / `js` / `wasm-gc`).
 
 [![MoonBit CI](https://github.com/puguo2005-ux/moonproj/actions/workflows/ci.yml/badge.svg)](https://github.com/puguo2005-ux/moonproj/actions/workflows/ci.yml)
+[![mooncakes.io](https://img.shields.io/badge/mooncakes.io-v0.2.0-f59e0b)](https://mooncakes.io/docs/puguo2005-ux/moonproj)
 [![Live Playground](https://img.shields.io/badge/Live_Playground-GitHub_Pages-0ea5e9?logo=github)](https://puguo2005-ux.github.io/moonproj/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-34d399.svg)](LICENSE)
 
@@ -92,9 +93,24 @@ moonproj/
 
 ## ⚡ 快速上手
 
-### 1. 获取源码或添加依赖
+### 1. 安装依赖（已上架 `mooncakes.io`）
 
-> 说明：如已发布至 `mooncakes.io`，可直接在你的 MoonBit 项目中执行 `moon add puguo2005-ux/moonproj`；若从源码直接运行本仓库示例，克隆后执行第 3 节命令即可。
+在你的 MoonBit 项目中执行（要求 `moonc >= 1.0.0-rc3`）：
+
+```bash
+moon update
+moon add puguo2005-ux/moonproj
+```
+
+在需要调用的包目录下 `moon.pkg` 中引入：
+
+```moonbit
+import {
+  "puguo2005-ux/moonproj",
+}
+```
+
+或克隆本仓库运行内置演示与测试：
 
 ```bash
 git clone https://github.com/puguo2005-ux/moonproj.git
