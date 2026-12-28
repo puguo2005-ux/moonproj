@@ -23,13 +23,18 @@ jobs:
           version: latest
 
       - name: Check MoonBit Version
-        run: moon version --all
+        run: |
+          moon version --all
+          moonc -v
 
       - name: Update Mooncakes Registry Index
         run: moon update
 
       - name: Type Check (${{ matrix.target }})
         run: moon check --target ${{ matrix.target }}
+
+      - name: Build (${{ matrix.target }})
+        run: moon build --target ${{ matrix.target }}
 
       - name: Run Tests (${{ matrix.target }})
         run: moon test --target ${{ matrix.target }}
