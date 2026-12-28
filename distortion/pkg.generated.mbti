@@ -3,6 +3,7 @@ package "puguo2005-ux/moonproj/distortion"
 
 import {
   "moonbitlang/core/debug",
+  "puguo2005-ux/moonproj/projections",
   "puguo2005-ux/moonproj/types",
 }
 
@@ -13,6 +14,8 @@ pub fn audit_region(@types.ProjParams, Double, Double, Double, Double, step_deg?
 
 pub fn compute_factors(@types.ProjParams, Double, Double) -> DistortionFactors raise @types.ProjError
 
+pub fn compute_factors_with(@projections.CartoProjection, @types.ProjParams, Double, Double) -> DistortionFactors raise @types.ProjError
+
 pub fn optimal_params_for_region(String, Double, Double, Double, Double) -> @types.ProjParams
 
 pub fn optimize_projection_for_polygon(String, Array[@types.Coord2D], step_deg? : Double) -> OptimizedProjection
@@ -20,6 +23,8 @@ pub fn optimize_projection_for_polygon(String, Array[@types.Coord2D], step_deg? 
 pub fn rank_projections_for_region(Double, Double, Double, Double, step_deg? : Double, priority? : String) -> Array[RegionAudit]
 
 pub fn sample_tissot_ellipse(@types.ProjParams, Double, Double, Double, Int32) -> Array[@types.Coord2D] raise @types.ProjError
+
+pub fn sample_tissot_ellipse_with(@projections.CartoProjection, @types.ProjParams, Double, Double, Double, Int32) -> Array[@types.Coord2D] raise @types.ProjError
 
 // Errors
 

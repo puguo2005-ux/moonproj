@@ -78,20 +78,23 @@ fn projection_meta(id : String) -> (String, String) {
 }
 
 ///|
-/// Compute local Tissot indicatrix parameters, scale factors, areal distortion,
-/// and meridian convergence for any `ProjParams` (including 3-axis oblique rotation!)
-/// at `(lon_deg, lat_deg)`.
-pub fn compute_factors(
+/// High-performance local Tissot indicatrix & distortion computation using a pre-constructed
+/// `CartoProjection` (avoids rebuilding projection & 3-axis rotation matrices on every grid point).
+pub fn compute_factors_with(
+  cproj : @projections.CartoProjection,
   params : @types.ProjParams,
   lon_deg : Double,
   lat_deg : Double,
 ) -> DistortionFactors raise @types.ProjError {
-  if lat_deg.abs() >= 89.95 {
+  if lat_deg.is_nan() ||
+    lon_deg.is_nan() ||
+    lat_deg.is_inf() ||
+    lon_deg.is_inf() ||
+    lat_deg.abs() >= 89.95 {
     raise @types.ProjError::OutOfDomain(
-      "distortion factors require |lat_deg| < 89.95",
+      "distortion factors require finite coords with |lat_deg| < 89.95",
     )
   }
-  let cproj = @projections.CartoProjection::from_params(params)
   if cproj.proj.is_geographic() {
     return {
       meridional_scale: 1.0,
@@ -197,9 +200,23 @@ pub fn compute_factors(
 }
 
 ///|
+/// Compute local Tissot indicatrix parameters, scale factors, areal distortion,
+/// and meridian convergence for any `ProjParams` (including 3-axis oblique rotation!)
+/// at `(lon_deg, lat_deg)`.
+pub fn compute_factors(
+  params : @types.ProjParams,
+  lon_deg : Double,
+  lat_deg : Double,
+) -> DistortionFactors raise @types.ProjError {
+  let cproj = @projections.CartoProjection::from_params(params)
+  compute_factors_with(cproj, params, lon_deg, lat_deg)
+}
+
+///|
 /// Sample an `n_points`-vertex closed polygon representing the Tissot indicatrix
 /// ellipse in projected CRS units around `(lon_deg, lat_deg)` with base radius `radius_m` (meters).
-pub fn sample_tissot_ellipse(
+pub fn sample_tissot_ellipse_with(
+  cproj : @projections.CartoProjection,
   params : @types.ProjParams,
   lon_deg : Double,
   lat_deg : Double,
@@ -207,9 +224,8 @@ pub fn sample_tissot_ellipse(
   n_points : Int32,
 ) -> Array[@types.Coord2D] raise @types.ProjError {
   let steps = if n_points < 8 { 8 } else { n_points }
-  let cproj = @projections.CartoProjection::from_params(params)
   let center = cproj.forward_deg(lon_deg, lat_deg)
-  let f = compute_factors(params, lon_deg, lat_deg)
+  let f = compute_factors_with(cproj, params, lon_deg, lat_deg)
   let rx = radius_m * f.tissot_a / params.to_meter
   let ry = radius_m * f.tissot_b / params.to_meter
   let cos_a = @math.cos(f.ellipse_angle_rad)
@@ -224,6 +240,22 @@ pub fn sample_tissot_ellipse(
     out.push(@types.Coord2D::new(px, py))
   }
   out
+}
+
+///|
+/// Sample an `n_points`-vertex closed polygon representing the Tissot indicatrix
+/// ellipse in projected CRS units around `(lon_deg, lat_deg)` with base radius `radius_m` (meters).
+pub fn sample_tissot_ellipse(
+  params : @types.ProjParams,
+  lon_deg : Double,
+  lat_deg : Double,
+  radius_m : Double,
+  n_points : Int32,
+) -> Array[@types.Coord2D] raise @types.ProjError {
+  let cproj = @projections.CartoProjection::from_params(params)
+  sample_tissot_ellipse_with(
+    cproj, params, lon_deg, lat_deg, radius_m, n_points,
+  )
 }
 
 ///|
@@ -261,6 +293,29 @@ pub fn audit_region(
   let mut valid_count = 0
   let ln2 = @math.ln(2.0)
 
+  let cproj_opt : @projections.CartoProjection? = Some(
+    @projections.CartoProjection::from_params(params),
+  ) catch {
+    _ => None
+  }
+  let cproj = match cproj_opt {
+    Some(cp) => cp
+    None =>
+      return {
+        proj_id: params.proj,
+        proj_name,
+        category,
+        sample_count: 0,
+        coverage_pct: 0.0,
+        airy_kavrayskiy_rms: 99.0,
+        rms_area_log2: 99.0,
+        rms_angular_deg: 180.0,
+        max_area_ratio: 999.0,
+        max_angular_deg: 180.0,
+        score: 0.0,
+      }
+  }
+
   let mut lat = min_lat + 0.5 * step
   if lat > max_lat {
     lat = 0.5 * (min_lat + max_lat)
@@ -273,7 +328,9 @@ pub fn audit_region(
     }
     while lon <= max_lon + 1.0e-6 {
       total_w = total_w + w
-      let res : DistortionFactors? = Some(compute_factors(params, lon, lat)) catch {
+      let res : DistortionFactors? = Some(
+        compute_factors_with(cproj, params, lon, lat),
+      ) catch {
         _ => None
       }
       match res {

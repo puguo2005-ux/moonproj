@@ -160,15 +160,19 @@ test "publication SVG compiler emits scale bar, gamma-rotated compass, neatline 
   let (svg, cb) = @render.render_choropleth_svg(p, feats, spec, config=cfg)
   assert_eq(cb.num_classes, 3)
   assert_true(svg.contains("id=\"neatline\""))
+  assert_true(svg.contains("id=\"neatline-clip\""))
+  assert_true(svg.contains("<title>Publication Test</title>"))
+  assert_true(svg.contains("<desc>"))
   assert_true(svg.contains("id=\"scale-bar\""))
   assert_true(svg.contains("id=\"compass\""))
   assert_true(svg.contains("id=\"choropleth-legend\""))
   assert_true(svg.contains("Fisher-Jenks"))
   // Verify XML escaping on legend title
   assert_true(svg.contains("Area &lt;2026&gt; &amp; Index"))
-  // Verify no NaN/Infinity leaked into SVG attributes
+  // Verify no NaN/Infinity or negative-zero artifacts leaked into SVG attributes
   assert_true(!svg.contains("NaN"))
   assert_true(!svg.contains("Infinity"))
+  assert_true(!svg.contains("γ=-0°"))
   // Verify non-zero convergence rotation on oblique gamma=25° map
   assert_true(!svg.contains("data-convergence-deg=\"0\""))
 }

@@ -1,6 +1,6 @@
 ///|
 /// Foreign-library Web & Wasm-GC API for `moonproj` Cartography Engine:
-/// Exposes zero-JSON flat-array hot paths, 27-projection 3-axis cartography,
+/// Exposes zero-JSON flat-array hot paths, 29-projection 3-axis cartography,
 /// pure-MoonBit spherical/antimeridian/6-lobe clipping & adaptive resampling,
 /// Tissot & Airy-Kavrayskiy regional distortion auditing, headless SVG compilation,
 /// `wuhaiting321/mooncrs` + `ChrisTu117/moongeodesy` ecosystem bridges, and zero-import Wasm-GC benchmarks.
@@ -47,7 +47,7 @@ fn build_params(
 }
 
 ///|
-/// Forward-project a single geographic point `(lon_deg, lat_deg)` through any of the 27 projections
+/// Forward-project a single geographic point `(lon_deg, lat_deg)` through any of the 29 projections
 /// with optional 3-axis spherical rotation `(lon_0, lat_0, gamma)`, plus inverse roundtrip check.
 #export_name("project_point_json")
 pub fn project_point_json(
@@ -104,7 +104,7 @@ pub fn unproject_point_json(
 
 ///|
 /// High-speed zero-JSON flat batch forward projection `[lon0, lat0, ...]` -> `[x0, y0, ...]`.
-/// Out-of-domain coordinates emit `(NaN, NaN)`. Supports all 27 projections and 3-axis `gamma` roll.
+/// Out-of-domain coordinates emit `(NaN, NaN)`. Supports all 29 projections and 3-axis `gamma` roll.
 #export_name("project_flat_carto")
 pub fn project_flat_carto(
   proj_id : String,
@@ -274,18 +274,33 @@ pub fn batch_distortion_flat(
   let n = coords.length()
   let out : FixedArray[Double] = FixedArray::make(n, 0.0 / 0.0)
   let p = build_params(proj_id, lon_0, lat_0, gamma, lat_1, lat_2)
-  let mut i = 0
-  while i + 1 < n {
-    try {
-      let f = @distortion.compute_factors(p, coords[i], coords[i + 1])
-      out[i] = f.areal_scale
-      out[i + 1] = f.max_angular_distortion_deg
-    } catch {
-      _ => ()
-    }
-    i = i + 2
+  let cp_opt : @projections.CartoProjection? = Some(
+    @projections.CartoProjection::from_params(p),
+  ) catch {
+    _ => None
   }
-  out
+  match cp_opt {
+    None => out
+    Some(cp) => {
+      let mut i = 0
+      while i + 1 < n {
+        try {
+          let f = @distortion.compute_factors_with(
+            cp,
+            p,
+            coords[i],
+            coords[i + 1],
+          )
+          out[i] = f.areal_scale
+          out[i + 1] = f.max_angular_distortion_deg
+        } catch {
+          _ => ()
+        }
+        i = i + 2
+      }
+      out
+    }
+  }
 }
 
 ///|
@@ -305,7 +320,7 @@ pub fn distortion_point_json(
     let p = build_params(proj_id, lon_0, lat_0, gamma, lat_1, lat_2)
     let cp = @projections.CartoProjection::from_params(p)
     let pt = cp.forward_deg(lon_deg, lat_deg)
-    let f = @distortion.compute_factors(p, lon_deg, lat_deg)
+    let f = @distortion.compute_factors_with(cp, p, lon_deg, lat_deg)
     let m : Map[String, Json] = Map([])
     m["x"] = Json::number(pt.x)
     m["y"] = Json::number(pt.y)
@@ -336,37 +351,47 @@ pub fn tissot_grid_json(
   radius_m : Double,
 ) -> String {
   let p = build_params(proj_id, lon_0, lat_0, gamma, lat_1, lat_2)
+  let cp_opt : @projections.CartoProjection? = Some(
+    @projections.CartoProjection::from_params(p),
+  ) catch {
+    _ => None
+  }
   let lats = [-60.0, -30.0, 0.0, 30.0, 60.0]
   let lons = [-150.0, -100.0, -50.0, 0.0, 50.0, 100.0, 150.0]
   let items : Array[Json] = []
-  for la = 0; la < lats.length(); la = la + 1 {
-    for lo = 0; lo < lons.length(); lo = lo + 1 {
-      try {
-        let f = @distortion.compute_factors(p, lons[lo], lats[la])
-        let ring = @distortion.sample_tissot_ellipse(
-          p,
-          lons[lo],
-          lats[la],
-          radius_m,
-          24,
-        )
-        let pts : Array[Json] = []
-        for i = 0; i < ring.length(); i = i + 1 {
-          pts.push(
-            Json::array([Json::number(ring[i].x), Json::number(ring[i].y)]),
-          )
+  match cp_opt {
+    None => ()
+    Some(cp) =>
+      for la = 0; la < lats.length(); la = la + 1 {
+        for lo = 0; lo < lons.length(); lo = lo + 1 {
+          try {
+            let f = @distortion.compute_factors_with(cp, p, lons[lo], lats[la])
+            let ring = @distortion.sample_tissot_ellipse_with(
+              cp,
+              p,
+              lons[lo],
+              lats[la],
+              radius_m,
+              24,
+            )
+            let pts : Array[Json] = []
+            for i = 0; i < ring.length(); i = i + 1 {
+              pts.push(
+                Json::array([Json::number(ring[i].x), Json::number(ring[i].y)]),
+              )
+            }
+            let entry : Map[String, Json] = Map([])
+            entry["lon"] = Json::number(lons[lo])
+            entry["lat"] = Json::number(lats[la])
+            entry["s"] = Json::number(f.areal_scale)
+            entry["omega_deg"] = Json::number(f.max_angular_distortion_deg)
+            entry["ring"] = Json::array(pts)
+            items.push(Json::object(entry))
+          } catch {
+            _ => ()
+          }
         }
-        let entry : Map[String, Json] = Map([])
-        entry["lon"] = Json::number(lons[lo])
-        entry["lat"] = Json::number(lats[la])
-        entry["s"] = Json::number(f.areal_scale)
-        entry["omega_deg"] = Json::number(f.max_angular_distortion_deg)
-        entry["ring"] = Json::array(pts)
-        items.push(Json::object(entry))
-      } catch {
-        _ => ()
       }
-    }
   }
   let m : Map[String, Json] = Map([])
   m["ellipses"] = Json::array(items)
@@ -996,17 +1021,26 @@ pub fn benchmark_case(case_id : Int32, count : Int32) -> Double {
         lat_0=15.0,
         gamma=12.0,
       )
+      let cp_opt : @projections.CartoProjection? = Some(
+        @projections.CartoProjection::from_params(p),
+      ) catch {
+        _ => None
+      }
       let iters = (n / 4).max(1)
-      for i = 0; i < iters; i = i + 1 {
-        let f = i.to_double()
-        let lon = -160.0 + f * 23.0 % 320.0
-        let lat = -70.0 + f * 13.0 % 140.0
-        try {
-          let df = @distortion.compute_factors(p, lon, lat)
-          acc = acc + df.areal_scale + df.max_angular_distortion_deg
-        } catch {
-          _ => ()
-        }
+      match cp_opt {
+        None => ()
+        Some(cp) =>
+          for i = 0; i < iters; i = i + 1 {
+            let f = i.to_double()
+            let lon = -160.0 + f * 23.0 % 320.0
+            let lat = -70.0 + f * 13.0 % 140.0
+            try {
+              let df = @distortion.compute_factors_with(cp, p, lon, lat)
+              acc = acc + df.areal_scale + df.max_angular_distortion_deg
+            } catch {
+              _ => ()
+            }
+          }
       }
       acc
     }

@@ -331,23 +331,26 @@ fn fisher_jenks_dp(
   }
 
   // Transition: c = 1 .. k - 1 (number of classes = c + 1)
+  // Scan `m` downward from `i` to `c`: `slice_ssd(m, i)` grows monotonically as `m` decreases,
+  // enabling exact branch-and-bound early exit while preserving bit-identical optimal breaks!
   for c = 1; c < k; c = c + 1 {
     let row = c * n
     let prev_row = (c - 1) * n
     for i = c; i < n; i = i + 1 {
       let mut best_cost = inf
-      let mut best_m = c
-      // Partition `0..m-1` into `c` classes and `m..i` as the `(c+1)`-th class
-      for m = c; m <= i; m = m + 1 {
-        let prev_cost = dp[prev_row + m - 1]
-        if prev_cost >= best_cost {
-          continue
+      let mut best_m = i
+      let mut m = i
+      while m >= c {
+        let w_ssd = slice_ssd(p_sum, p_sq, m, i)
+        if w_ssd >= best_cost {
+          break
         }
-        let cost = prev_cost + slice_ssd(p_sum, p_sq, m, i)
+        let cost = dp[prev_row + m - 1] + w_ssd
         if cost < best_cost {
           best_cost = cost
           best_m = m
         }
+        m = m - 1
       }
       dp[row + i] = best_cost
       split[row + i] = best_m

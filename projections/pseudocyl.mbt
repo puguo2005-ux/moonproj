@@ -56,10 +56,17 @@ pub fn SinuProj::inverse(
   }
   let cos_p = @math.cos(lat)
   let lon = if cos_p.abs() < 1.0e-12 {
+    if !self.over && x_m.abs() > 1.0e-3 {
+      raise @types.ProjError::OutOfDomain("sinu inverse x outside pole")
+    }
     self.lon_0
   } else {
     let m = msfn(@math.sin(lat), cos_p, self.e2)
-    let raw_lon = self.lon_0 + x_m / (self.a * m)
+    let dlon = x_m / (self.a * m)
+    if !self.over && dlon.abs() > @types.PI + 1.0e-4 {
+      raise @types.ProjError::OutOfDomain("sinu inverse x outside globe bounds")
+    }
+    let raw_lon = self.lon_0 + dlon
     if self.over {
       raw_lon
     } else {
@@ -94,6 +101,9 @@ pub fn MollProj::from_params(params : @types.ProjParams) -> MollProj {
 }
 
 ///|
+const MOLL_SQRT2 : Double = 1.4142135623730951
+
+///|
 pub fn MollProj::forward(
   self : MollProj,
   lon_rad : Double,
@@ -104,17 +114,20 @@ pub fn MollProj::forward(
   } else {
     wrap_lon(lon_rad - self.lon_0)
   }
-  let sqrt2 = 2.0.sqrt()
-  let target = @types.PI * @math.sin(lat_rad)
-  let theta = if (@types.HALF_PI - lat_rad.abs()).abs() < 1.0e-12 {
-    lat_rad
+  let clamped_lat = @types.clamp(lat_rad, -@types.HALF_PI, @types.HALF_PI)
+  let target = @types.PI * @math.sin(clamped_lat)
+  let theta = if (@types.HALF_PI - clamped_lat.abs()).abs() < 1.0e-11 {
+    clamped_lat
   } else {
-    let mut th = lat_rad
+    let mut th = clamped_lat
     for _i = 0; _i < 20; _i = _i + 1 {
       let two_th = 2.0 * th
-      let dth = -(two_th + @math.sin(two_th) - target) /
-        (2.0 + 2.0 * @math.cos(two_th))
-      th = th + dth
+      let denom = 2.0 + 2.0 * @math.cos(two_th)
+      if denom.abs() < 1.0e-12 {
+        break
+      }
+      let dth = -(two_th + @math.sin(two_th) - target) / denom
+      th = @types.clamp(th + dth, -@types.HALF_PI, @types.HALF_PI)
       if dth.abs() < 1.0e-14 {
         break
       }
@@ -122,8 +135,8 @@ pub fn MollProj::forward(
     th
   }
   let x_m = self.x_0 +
-    2.0 * sqrt2 / @types.PI * self.a * dlon * @math.cos(theta)
-  let y_m = self.y_0 + sqrt2 * self.a * @math.sin(theta)
+    2.0 * MOLL_SQRT2 / @types.PI * self.a * dlon * @math.cos(theta)
+  let y_m = self.y_0 + MOLL_SQRT2 * self.a * @math.sin(theta)
   @types.Coord2D::new(x_m / self.to_meter, y_m / self.to_meter)
 }
 
@@ -135,8 +148,7 @@ pub fn MollProj::inverse(
 ) -> @types.Coord2D raise @types.ProjError {
   let x_m = x * self.to_meter - self.x_0
   let y_m = y * self.to_meter - self.y_0
-  let sqrt2 = 2.0.sqrt()
-  let sin_th = y_m / (sqrt2 * self.a)
+  let sin_th = y_m / (MOLL_SQRT2 * self.a)
   if sin_th.abs() > 1.0 + 1.0e-9 {
     raise @types.ProjError::OutOfDomain("moll inverse y outside ellipse")
   }
@@ -144,9 +156,16 @@ pub fn MollProj::inverse(
   let cos_th = @math.cos(th)
   let lat = @math.asin(clamp_unit((2.0 * th + @math.sin(2.0 * th)) / @types.PI))
   let lon = if cos_th.abs() < 1.0e-12 {
+    if !self.over && x_m.abs() > 1.0e-3 {
+      raise @types.ProjError::OutOfDomain("moll inverse x outside pole")
+    }
     self.lon_0
   } else {
-    let raw_lon = self.lon_0 + @types.PI * x_m / (2.0 * sqrt2 * self.a * cos_th)
+    let dlon = @types.PI * x_m / (2.0 * MOLL_SQRT2 * self.a * cos_th)
+    if !self.over && dlon.abs() > @types.PI + 1.0e-4 {
+      raise @types.ProjError::OutOfDomain("moll inverse x outside ellipse")
+    }
+    let raw_lon = self.lon_0 + dlon
     if self.over {
       raw_lon
     } else {
@@ -200,15 +219,19 @@ pub fn Eck4Proj::forward(
   } else {
     wrap_lon(lon_rad - self.lon_0)
   }
-  let target = ECK4_CP * @math.sin(lat_rad)
-  let mut th = 0.5 * lat_rad
+  let clamped_lat = @types.clamp(lat_rad, -@types.HALF_PI, @types.HALF_PI)
+  let target = ECK4_CP * @math.sin(clamped_lat)
+  let mut th = 0.5 * clamped_lat
   for _i = 0; _i < 20; _i = _i + 1 {
     let s = @math.sin(th)
     let c = @math.cos(th)
     let f_val = th + s * c + 2.0 * s - target
     let df = 2.0 * c * (1.0 + c)
+    if df.abs() < 1.0e-12 {
+      break
+    }
     let dth = f_val / df
-    th = th - dth
+    th = @types.clamp(th - dth, -@types.HALF_PI, @types.HALF_PI)
     if dth.abs() < 1.0e-14 {
       break
     }
@@ -234,7 +257,11 @@ pub fn Eck4Proj::inverse(
   let c = @math.cos(th)
   let s = @math.sin(th)
   let lat = @math.asin(clamp_unit((th + s * c + 2.0 * s) / ECK4_CP))
-  let raw_lon = self.lon_0 + x_m / (ECK4_CX * self.a * (1.0 + c))
+  let dlon = x_m / (ECK4_CX * self.a * (1.0 + c))
+  if !self.over && dlon.abs() > @types.PI + 1.0e-4 {
+    raise @types.ProjError::OutOfDomain("eck4 inverse x outside bounds")
+  }
+  let raw_lon = self.lon_0 + dlon
   let lon = if self.over { raw_lon } else { wrap_lon(raw_lon) }
   @types.Coord2D::new(lon, lat)
 }
@@ -325,6 +352,9 @@ pub fn EqEarthProj::inverse(
   let x_m = x * self.to_meter - self.x_0
   let y_m = y * self.to_meter - self.y_0
   let yc = y_m / self.r_q
+  if yc.abs() > 1.318 {
+    raise @types.ProjError::OutOfDomain("eqearth inverse y outside domain")
+  }
   let mut th = yc
   for _i = 0; _i < 15; _i = _i + 1 {
     let th2 = th * th
@@ -345,7 +375,11 @@ pub fn EqEarthProj::inverse(
   let df = EQE_A1 +
     3.0 * EQE_A2 * th2 +
     th6 * (7.0 * EQE_A3 + 9.0 * EQE_A4 * th2)
-  let raw_lon = self.lon_0 + x_m * EQE_M * df / (self.r_q * @math.cos(th))
+  let dlon = x_m * EQE_M * df / (self.r_q * @math.cos(th))
+  if !self.over && dlon.abs() > @types.PI + 1.0e-4 {
+    raise @types.ProjError::OutOfDomain("eqearth inverse x outside domain")
+  }
+  let raw_lon = self.lon_0 + dlon
   let lon = if self.over { raw_lon } else { wrap_lon(raw_lon) }
   let sin_beta = @math.sin(th) / EQE_M
   if sin_beta.abs() > 1.0 + 1.0e-9 {

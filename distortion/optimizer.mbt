@@ -139,12 +139,34 @@ fn audit_sample_points(
   let mut max_area_ratio = 1.0
   let mut max_ang = 0.0
   let inv_ln2 = 1.0 / @math.ln(2.0)
+  let cproj_opt : @projections.CartoProjection? = Some(
+    @projections.CartoProjection::from_params(params),
+  ) catch {
+    _ => None
+  }
+  let cproj = match cproj_opt {
+    Some(cp) => cp
+    None =>
+      return {
+        proj_id: params.proj,
+        proj_name: name,
+        category: cat,
+        sample_count: 0,
+        coverage_pct: 0.0,
+        airy_kavrayskiy_rms: 9.99,
+        rms_area_log2: 9.99,
+        rms_angular_deg: 180.0,
+        max_area_ratio: 1.0,
+        max_angular_deg: 180.0,
+        score: 0.0,
+      }
+  }
 
   for i = 0; i < total; i = i + 1 {
     let pt = pts[i]
     let w = @math.cos(@types.deg_to_rad(pt.y)).abs().max(0.01)
     try {
-      let f = compute_factors(params, pt.x, pt.y)
+      let f = compute_factors_with(cproj, params, pt.x, pt.y)
       if f.tissot_a > 1.0e-6 &&
         f.tissot_b > 1.0e-6 &&
         f.tissot_a < 1.0e3 &&

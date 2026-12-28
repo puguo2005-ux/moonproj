@@ -150,7 +150,8 @@ fn theme_palette(theme : SvgTheme) -> Palette {
 ///|
 fn fmt1(v : Double) -> String {
   let r = (v * 10.0).round() / 10.0
-  r.to_string()
+  let clean = if r == 0.0 { 0.0 } else { r }
+  clean.to_string()
 }
 
 ///|
@@ -515,6 +516,13 @@ pub fn render_svg_map(
   let frame_w = config.width - 2.0 * frame_x
   let frame_h = avail_h + 16.0
 
+  // Pre-build CartoProjection once for Tissot ellipses, neatline ticks, scale bar & compass
+  let shared_cp : @projections.CartoProjection? = Some(
+    @projections.CartoProjection::from_params(params),
+  ) catch {
+    _ => None
+  }
+
   // 4. Emit standalone XML/SVG
   let sb = StringBuilder()
   sb.write_string("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ")
@@ -526,11 +534,36 @@ pub fn render_svg_map(
   sb.write_string("\" height=\"")
   sb.write_string(fmt1(config.height))
   sb.write_string("\">\n")
+  if config.title.length() > 0 {
+    sb.write_string("  <title>")
+    sb.write_string(xml_escape(config.title))
+    sb.write_string("</title>\n")
+  }
+  sb.write_string(
+    "  <desc>Compiled headlessly by moonproj Pure MoonBit Cartography Engine (proj=",
+  )
+  sb.write_string(xml_escape(params.proj))
+  sb.write_string(")</desc>\n")
+  if config.show_neatline {
+    sb.write_string("  <defs><clipPath id=\"neatline-clip\"><rect x=\"")
+    sb.write_string(fmt1(frame_x))
+    sb.write_string("\" y=\"")
+    sb.write_string(fmt1(frame_y))
+    sb.write_string("\" width=\"")
+    sb.write_string(fmt1(frame_w))
+    sb.write_string("\" height=\"")
+    sb.write_string(fmt1(frame_h))
+    sb.write_string("\"/></clipPath></defs>\n")
+  }
 
   // Background
   sb.write_string("  <rect width=\"100%\" height=\"100%\" fill=\"")
   sb.write_string(pal.bg)
   sb.write_string("\"/>\n")
+
+  if config.show_neatline {
+    sb.write_string("  <g clip-path=\"url(#neatline-clip)\">\n")
+  }
 
   // Ocean / Lobe Outlines
   if outlines.length() > 0 {
@@ -633,59 +666,70 @@ pub fn render_svg_map(
   }
   sb.write_string("  </g>\n")
 
-  // Optional Tissot Distortion Indicatrices
+  // Optional Tissot Distortion Indicatrices (reusing pre-built CartoProjection)
   if config.show_tissot {
-    sb.write_string(
-      "  <g id=\"tissot\" fill-opacity=\"0.24\" stroke-width=\"1.1\">\n",
-    )
-    let lats = [-60.0, -30.0, 0.0, 30.0, 60.0]
-    let lons = [-150.0, -90.0, -30.0, 30.0, 90.0, 150.0]
-    for la = 0; la < lats.length(); la = la + 1 {
-      for lo = 0; lo < lons.length(); lo = lo + 1 {
-        let fres : @distortion.DistortionFactors? = Some(
-          @distortion.compute_factors(params, lons[lo], lats[la]),
-        ) catch {
-          _ => None
-        }
-        match fres {
-          Some(f) => {
-            let er : Array[@types.Coord2D]? = Some(
-              @distortion.sample_tissot_ellipse(
-                params,
-                lons[lo],
-                lats[la],
-                420000.0,
-                24,
-              ),
+    match shared_cp {
+      None => ()
+      Some(cp) => {
+        sb.write_string(
+          "  <g id=\"tissot\" fill-opacity=\"0.24\" stroke-width=\"1.1\">\n",
+        )
+        let lats = [-60.0, -30.0, 0.0, 30.0, 60.0]
+        let lons = [-150.0, -90.0, -30.0, 30.0, 90.0, 150.0]
+        for la = 0; la < lats.length(); la = la + 1 {
+          for lo = 0; lo < lons.length(); lo = lo + 1 {
+            let fres : @distortion.DistortionFactors? = Some(
+              @distortion.compute_factors_with(cp, params, lons[lo], lats[la]),
             ) catch {
               _ => None
             }
-            match er {
-              Some(ring) => {
-                let d = build_path_d(ring, scale, cx, cy, mid_x, mid_y, true)
-                let col = if f.max_angular_distortion_deg < 10.0 &&
-                  (f.areal_scale - 1.0).abs() < 0.2 {
-                  "#34d399"
-                } else if f.max_angular_distortion_deg < 35.0 {
-                  "#f59e0b"
-                } else {
-                  "#f43f5e"
+            match fres {
+              Some(f) => {
+                let er : Array[@types.Coord2D]? = Some(
+                  @distortion.sample_tissot_ellipse_with(
+                    cp,
+                    params,
+                    lons[lo],
+                    lats[la],
+                    420000.0,
+                    24,
+                  ),
+                ) catch {
+                  _ => None
                 }
-                sb.write_string("    <path fill=\"")
-                sb.write_string(col)
-                sb.write_string("\" stroke=\"")
-                sb.write_string(col)
-                sb.write_string("\" d=\"")
-                sb.write_string(d)
-                sb.write_string("\"/>\n")
+                match er {
+                  Some(ring) => {
+                    let d = build_path_d(
+                      ring, scale, cx, cy, mid_x, mid_y, true,
+                    )
+                    let col = if f.max_angular_distortion_deg < 10.0 &&
+                      (f.areal_scale - 1.0).abs() < 0.2 {
+                      "#34d399"
+                    } else if f.max_angular_distortion_deg < 35.0 {
+                      "#f59e0b"
+                    } else {
+                      "#f43f5e"
+                    }
+                    sb.write_string("    <path fill=\"")
+                    sb.write_string(col)
+                    sb.write_string("\" stroke=\"")
+                    sb.write_string(col)
+                    sb.write_string("\" d=\"")
+                    sb.write_string(d)
+                    sb.write_string("\"/>\n")
+                  }
+                  None => ()
+                }
               }
               None => ()
             }
           }
-          None => ()
         }
+        sb.write_string("  </g>\n")
       }
     }
+  }
+  if config.show_neatline {
     sb.write_string("  </g>\n")
   }
 
@@ -715,13 +759,8 @@ pub fn render_svg_map(
     sb.write_string(pal.ocean_stroke)
     sb.write_string("\" stroke-opacity=\"0.18\" stroke-width=\"0.6\"/>\n")
 
-    // Coordinate tick labels along neatline using CartoProjection
-    let cp_opt : @projections.CartoProjection? = Some(
-      @projections.CartoProjection::from_params(params),
-    ) catch {
-      _ => None
-    }
-    match cp_opt {
+    // Coordinate tick labels along neatline using pre-built CartoProjection
+    match shared_cp {
       Some(cp) => {
         // Longitude ticks along bottom/top neatline
         let lon_offsets = [-120.0, -60.0, 0.0, 60.0, 120.0]
@@ -829,11 +868,15 @@ pub fn render_svg_map(
       Some(v) => v.max(-80.0).min(80.0)
       None => params.lat_0.max(-80.0).min(80.0)
     }
-    let local_factor = try {
-      let f = @distortion.compute_factors(params, sc_lon, sc_lat)
-      (0.5 * (f.tissot_a + f.tissot_b)).max(0.05)
-    } catch {
-      _ => 1.0
+    let local_factor = match shared_cp {
+      None => 1.0
+      Some(cp) =>
+        try {
+          let f = @distortion.compute_factors_with(cp, params, sc_lon, sc_lat)
+          (0.5 * (f.tissot_a + f.tissot_b)).max(0.05)
+        } catch {
+          _ => 1.0
+        }
     }
     let px_per_m = (scale * local_factor).max(1.0e-9)
     let raw_km = 140.0 / px_per_m / 1000.0
@@ -928,16 +971,20 @@ pub fn render_svg_map(
       Some(v) => v.max(-80.0).min(80.0)
       None => params.lat_0.max(-80.0).min(80.0)
     }
-    let conv_deg = try {
-      let f = @distortion.compute_factors(params, c_lon, c_lat)
-      if f.meridian_convergence_deg.is_nan() ||
-        f.meridian_convergence_deg.is_inf() {
-        0.0
-      } else {
-        f.meridian_convergence_deg
-      }
-    } catch {
-      _ => 0.0
+    let conv_deg = match shared_cp {
+      None => 0.0
+      Some(cp) =>
+        try {
+          let f = @distortion.compute_factors_with(cp, params, c_lon, c_lat)
+          if f.meridian_convergence_deg.is_nan() ||
+            f.meridian_convergence_deg.is_inf() {
+            0.0
+          } else {
+            f.meridian_convergence_deg
+          }
+        } catch {
+          _ => 0.0
+        }
     }
     let rx = frame_x + frame_w - 40.0
     let ry = frame_y + 40.0

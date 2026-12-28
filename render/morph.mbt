@@ -127,26 +127,32 @@ pub fn clip_and_project_polygon(
 ) -> Array[Array[@types.Coord2D]] raise @types.ProjError {
   let (rot, base_proj) = split_rotation_and_base(params)
   if params.proj == "spilhaus" {
-    // Spilhaus wraps conformally onto a square; skip rings that jump across the outer perimeter seam
-    let max_jump = params.datum.ellipsoid.a * 1.4 / params.to_meter
-    let pts : Array[@types.Coord2D] = []
-    let mut jumped = false
+    // Spilhaus wraps conformally onto a square; split rings cleanly across outer perimeter seams
+    let max_jump = params.datum.ellipsoid.a * 1.35 / params.to_meter
+    let pieces : Array[Array[@types.Coord2D]] = []
+    let mut cur : Array[@types.Coord2D] = []
     for i = 0; i < ring.length(); i = i + 1 {
       match project_rotated_deg(base_proj, ring[i].x, ring[i].y) {
         Some(p) => {
-          if pts.length() > 0 {
-            let prev = pts[pts.length() - 1]
+          if cur.length() > 0 {
+            let prev = cur[cur.length() - 1]
             if @math.hypot(p.x - prev.x, p.y - prev.y) > max_jump {
-              jumped = true
-              break
+              if cur.length() >= 3 {
+                pieces.push(cur)
+              }
+              cur = [p]
+              continue
             }
           }
-          pts.push(p)
+          cur.push(p)
         }
         None => ()
       }
     }
-    return if !jumped && pts.length() >= 3 { [pts] } else { [] }
+    if cur.length() >= 3 {
+      pieces.push(cur)
+    }
+    return pieces
   }
   let clipped_rings : Array[Array[@types.Coord2D]] = if params.proj == "goode" {
     let acc : Array[Array[@types.Coord2D]] = []

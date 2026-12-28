@@ -174,6 +174,13 @@ fn c_rf(
   let mut y = y0
   let mut z = z0
   for _i = 0; _i < 13; _i = _i + 1 {
+    if (x.0 - y.0).abs() +
+      (x.1 - y.1).abs() +
+      (y.0 - z.0).abs() +
+      (y.1 - z.1).abs() <
+      1.0e-14 {
+      break
+    }
     let sx = c_sqrt(x)
     let sy = c_sqrt(y)
     let sz = c_sqrt(z)

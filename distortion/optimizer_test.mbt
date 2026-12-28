@@ -70,3 +70,21 @@ test "Auto-Cartographer polygon-masked oblique optimizer slashes distortion on s
   )
   assert_true(opt_aea.optimal_ak_rms <= opt_aea.baseline_ak_rms + 1.0e-9)
 }
+
+///|
+test "compute_factors_with matches compute_factors bit-for-bit and rejects NaN" {
+  let p = @types.ProjParams::new("wintri", lon_0=105.0, lat_0=15.0, gamma=20.0)
+  let cp = @projections.CartoProjection::from_params(p)
+  let a = @distortion.compute_factors(p, 116.3974, 39.9093)
+  let b = @distortion.compute_factors_with(cp, p, 116.3974, 39.9093)
+  assert_eq(a, b)
+
+  let nan = 0.0 / 0.0
+  let bad : Bool = try {
+    let _ = @distortion.compute_factors_with(cp, p, nan, 39.9)
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(bad)
+}

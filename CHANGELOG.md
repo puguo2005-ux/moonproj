@@ -36,8 +36,12 @@ All notable changes to `puguo2005-ux/moonproj` are documented in this file.
   - Verified Fisher-Jenks Natural Breaks DP (`render/choropleth_test.mbt`) against exact brute-force optimal breaks & GVF (`< 1e-12`), large-offset (`1e12`) numerical stability, NaN/Inf filtering, and publication SVG layout elements (`scale-bar`, `γ`-rotated `compass`, `neatline`, `choropleth-legend`).
   - Verified `natearth2` (`9.3e-10 m` vs `d3-geo-projection@4.0.1`), `spilhaus` (both hemispheres roundtrip `< 1e-6°` & spherical conformality `< 0.002°`), holed spherical excess area (`π/2 sr < 1e-12`) & South Africa/Lesotho clipping, and Auto-Cartographer oblique optimization (`-99.0%` AK-RMS on Japan).
   - Added reproducible cross-engine benchmark suite (`scripts/bench_vs_d3.mjs` & `docs/BENCHMARKS.md`): `moonproj` JS ESM achieves `1.04×–1.11×` throughput vs `d3-geo@3.1.2` / `d3-geo-projection@4.0.1` across all 5 100k-point thematic/oblique workloads (`6.97–34.20M pts/s`), and zero-import Wasm-GC achieves `1.58×` speedup over JS ESM on cross-library `mooncrs` + `moongeodesy` workloads with bit-exact parity.
+- **Engine Hardening & Performance Optimization Pass**:
+  - Hoisted `CartoProjection` construction out of distortion hot loops via `compute_factors_with` & `sample_tissot_ellipse_with` (applied across `audit_region`, `audit_sample_points`, `batch_distortion_flat`, `tissot_grid_json`, `render_svg_map`, and `benchmark_case(3)`).
+  - Added exact monotonic branch-and-bound pruning to Fisher-Jenks DP (`render/choropleth.mbt`) and quadratic convergence early-exit to Spilhaus complex Carlson $R_F$ (`projections/spilhaus.mbt`).
+  - Hardened `Projection::from_params` / `forward` / `inverse` against `NaN`/`Inf` and non-positive `to_meter`/`k_0`, added outer-globe `x` `OutOfDomain` bounds & polar Newton guards in `sinu`/`moll`/`eck4`/`eqearth`, and added `<clipPath id="neatline-clip">`, `<title>`/`<desc>` accessibility tags, and `-0` sanitization in `render/svg.mbt`.
 - `moon check --target all` (`native`, `js`, `wasm-gc`): **0 warnings, 0 errors**.
-- `moon test --target js` & `moon test --target wasm-gc`: **59/59 tests passing** on both targets.
+- `moon test --target js` & `moon test --target wasm-gc`: **62/62 tests passing** on both targets.
 - Browser QA on all 5 tabs: **0 console errors, 0 failed network requests**, verified 6-lobe Goode, 3-axis oblique Winkel Tripel, 227 KB pure-MoonBit SVG export, 15.8 ms zero-JSON 225-country heatmap, collision-free city labels, full-width Airy-Kavrayskiy leaderboard, `mooncrs`/`moongeodesy` interop, and Wasm-GC vs JS ESM bit-exact benchmark.
 
 ## [0.1.0] - 2026-12-22 — Initial Prototype

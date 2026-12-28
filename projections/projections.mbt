@@ -39,6 +39,26 @@ pub(all) enum Projection {
 pub fn Projection::from_params(
   params : @types.ProjParams,
 ) -> Projection raise @types.ProjError {
+  if params.to_meter <= 0.0 ||
+    params.to_meter.is_nan() ||
+    params.to_meter.is_inf() {
+    raise @types.ProjError::InvalidParameter(
+      "to_meter must be a positive finite number",
+    )
+  }
+  if params.lon_0.is_nan() ||
+    params.lon_0.is_inf() ||
+    params.lat_0.is_nan() ||
+    params.lat_0.is_inf() ||
+    params.gamma.is_nan() ||
+    params.gamma.is_inf() ||
+    params.k_0 <= 0.0 ||
+    params.k_0.is_nan() ||
+    params.k_0.is_inf() {
+    raise @types.ProjError::InvalidParameter(
+      "projection parameters (lon_0, lat_0, gamma, k_0) must be finite with k_0 > 0",
+    )
+  }
   match params.proj {
     "longlat" | "latlong" =>
       Projection::LongLat(LongLatProj::from_params(params))
@@ -96,6 +116,12 @@ pub fn Projection::forward(
   lon_rad : Double,
   lat_rad : Double,
 ) -> @types.Coord2D raise @types.ProjError {
+  if lon_rad.is_nan() ||
+    lat_rad.is_nan() ||
+    lon_rad.is_inf() ||
+    lat_rad.is_inf() {
+    raise @types.ProjError::InvalidParameter("non-finite geographic coordinate")
+  }
   match self {
     Projection::LongLat(p) => p.forward(lon_rad, lat_rad)
     Projection::Mercator(p) => p.forward(lon_rad, lat_rad)
@@ -136,6 +162,9 @@ pub fn Projection::inverse(
   x : Double,
   y : Double,
 ) -> @types.Coord2D raise @types.ProjError {
+  if x.is_nan() || y.is_nan() || x.is_inf() || y.is_inf() {
+    raise @types.ProjError::InvalidParameter("non-finite projected coordinate")
+  }
   match self {
     Projection::LongLat(p) => p.inverse(x, y)
     Projection::Mercator(p) => p.inverse(x, y)
